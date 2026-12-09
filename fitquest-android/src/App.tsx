@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
+import { useTranslation } from './lib/translations';
 import { ToastProvider } from './components/ToastProvider';
 import { OfflineBanner } from './components/OfflineBanner';
 import './App.css';
 
 const Login = lazy(() => import('./pages/Login').then(module => ({ default: module.Login })));
+const ResetPassword = lazy(() => import('./pages/ResetPassword').then(module => ({ default: module.ResetPassword })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.Dashboard })));
 const Workout = lazy(() => import('./pages/Workout').then(module => ({ default: module.Workout })));
 const Progress = lazy(() => import('./pages/Progress').then(module => ({ default: module.Progress })));
@@ -38,25 +40,33 @@ const AnimatedRoutes = ({ isAuthenticated }: { isAuthenticated: boolean }) => {
 
   return (
     <div key={location.pathname}>
+      <main id="main-content" tabIndex={-1}>
       <Routes location={location}>
         <Route path="/" element={isAuthenticated ? <Dashboard /> : <Navigate to="/login" />} />
         <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/workout" element={isAuthenticated ? <Workout /> : <Navigate to="/login" />} />
         <Route path="/progress" element={isAuthenticated ? <Progress /> : <Navigate to="/login" />} />
         <Route path="/calories" element={isAuthenticated ? <Calories /> : <Navigate to="/login" />} />
         <Route path="/arena" element={isAuthenticated ? <Arena /> : <Navigate to="/login" />} />
         <Route path="/leaderboard" element={isAuthenticated ? <Leaderboard /> : <Navigate to="/login" />} />
       </Routes>
+      </main>
     </div>
   );
 };
 
 function App() {
+  const { t, lang } = useTranslation();
   const { isAuthenticated, isLoading, initSession } = useAuthStore();
 
   useEffect(() => {
     initSession();
   }, [initSession]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   if (isLoading) {
     return <LoadingScreen />;
@@ -65,6 +75,7 @@ function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
+        <a className="skip-link" href="#main-content">{t('common.skipToContent')}</a>
         <OfflineBanner />
         <Suspense fallback={<PageFallback />}>
           <AnimatedRoutes isAuthenticated={isAuthenticated} />

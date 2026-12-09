@@ -511,10 +511,10 @@ export const Workout = () => {
 
   const getRarityColor = (rarity: string) => {
     switch (rarity) {
-      case 'Legendary': return '#f7f8fa';
-      case 'Epic': return '#c9cdd3';
-      case 'Rare': return '#8b9098';
-      default: return '#6d7178';
+      case 'Legendary': return '#d4ff3f';
+      case 'Epic': return '#e6e6e6';
+      case 'Rare': return '#888888';
+      default: return '#5a5a5a';
     }
   };
 

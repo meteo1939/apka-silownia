@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FitQuest glassmorphism palette: deep-space canvas + lime voltage -->
+    <color name="colorPrimary">#D4FF3F</color>
+    <color name="colorPrimaryDark">#050708</color>
+    <color name="colorAccent">#D4FF3F</color>
+    <color name="splashBackground">#050708</color>
+    <color name="surfaceBackground">#050708</color>
+</resources>

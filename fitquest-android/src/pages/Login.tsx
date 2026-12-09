@@ -3,7 +3,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { Dumbbell, User, Ruler, Weight, Mail, Lock, ShieldCheck, Flame, Swords } from 'lucide-react';
 import { useTranslation } from '../lib/translations';
 
-const AuthBrand = () => {
+export const AuthBrand = () => {
   const { t } = useTranslation();
 
   return (
@@ -43,9 +43,29 @@ export const Login = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetError, setResetError] = useState('');
 
   const login = useAuthStore(state => state.login);
   const register = useAuthStore(state => state.register);
+  const requestPasswordReset = useAuthStore(state => state.requestPasswordReset);
+
+  const handleForgotPassword = async () => {
+    setResetMessage('');
+    setResetError('');
+    if (!email.trim()) {
+      setResetError(t('login.resetNeedsEmail'));
+      return;
+    }
+    setIsSubmitting(true);
+    const res = await requestPasswordReset(email.trim());
+    setIsSubmitting(false);
+    if (res.success) {
+      setResetMessage(t('login.resetSent'));
+    } else {
+      setResetError(res.error || t('login.resetError'));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,8 +147,8 @@ export const Login = () => {
           <p className="auth-subtitle">{t('login.desc')}</p>
           
           <div className="segmented" style={{ marginBottom: '24px' }}>
-              <button type="button" className={isLogin ? 'is-active' : ''} onClick={() => { setIsLogin(true); setErrorMsg(''); }}>{t('login.tabLogin')}</button>
-              <button type="button" className={!isLogin ? 'is-active' : ''} onClick={() => { setIsLogin(false); setErrorMsg(''); }}>{t('login.tabRegister')}</button>
+              <button type="button" className={isLogin ? 'is-active' : ''} onClick={() => { setIsLogin(true); setErrorMsg(''); setResetMessage(''); setResetError(''); }}>{t('login.tabLogin')}</button>
+              <button type="button" className={!isLogin ? 'is-active' : ''} onClick={() => { setIsLogin(false); setErrorMsg(''); setResetMessage(''); setResetError(''); }}>{t('login.tabRegister')}</button>
           </div>
 
 
@@ -137,56 +157,78 @@ export const Login = () => {
                  {errorMsg}
               </div>
           )}
+          {resetError && (
+              <div className="auth-error" role="alert">
+                 {resetError}
+              </div>
+          )}
+          {resetMessage && (
+              <div className="auth-info" role="status">
+                 {resetMessage}
+              </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             
             <div className="auth-field">
-              <label className="label">{t('login.email')}</label>
+              <label className="label" htmlFor="auth-email">{t('login.email')}</label>
               <div className="auth-input-wrap">
-                <Mail size={18} className="auth-input-icon" />
-                <input type="email" className="input-field auth-input" placeholder="gladiator@fitquest.com" value={email} onChange={e => setEmail(e.target.value)} required />
+                <Mail size={18} className="auth-input-icon" aria-hidden="true" />
+                <input id="auth-email" name="email" type="email" autoComplete="email" className="input-field auth-input" placeholder="gladiator@fitquest.com" value={email} onChange={e => setEmail(e.target.value)} required />
               </div>
             </div>
 
             <div className="auth-field">
-              <label className="label">{t('login.password')}</label>
+              <div className="auth-label-row">
+                <label className="label" htmlFor="auth-password">{t('login.password')}</label>
+                {isLogin && (
+                  <button
+                    type="button"
+                    className="auth-forgot"
+                    onClick={handleForgotPassword}
+                    disabled={isSubmitting}
+                  >
+                    {t('login.forgotPassword')}
+                  </button>
+                )}
+              </div>
               <div className="auth-input-wrap">
-                <Lock size={18} className="auth-input-icon" />
-                <input type="password" className="input-field auth-input" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required />
+                <Lock size={18} className="auth-input-icon" aria-hidden="true" />
+                <input id="auth-password" name="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} className="input-field auth-input" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
               </div>
             </div>
 
             {!isLogin && (
               <>
                 <div className="auth-field">
-                  <label className="label">{t('login.repeatPassword')}</label>
+                  <label className="label" htmlFor="auth-confirm-password">{t('login.repeatPassword')}</label>
                   <div className="auth-input-wrap">
-                    <ShieldCheck size={18} className="auth-input-icon" />
-                    <input type="password" className="input-field auth-input" placeholder="••••••••" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
+                    <ShieldCheck size={18} className="auth-input-icon" aria-hidden="true" />
+                    <input id="auth-confirm-password" name="confirm-password" type="password" autoComplete="new-password" className="input-field auth-input" placeholder="••••••••" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={6} />
                   </div>
                 </div>
 
                 <div className="auth-field">
-                  <label className="label">{t('login.usernameLabel')}</label>
+                  <label className="label" htmlFor="auth-username">{t('login.usernameLabel')}</label>
                   <div className="auth-input-wrap">
-                    <User size={18} className="auth-input-icon" />
-                    <input type="text" className="input-field auth-input" placeholder={t('login.username')} value={username} onChange={e => setUsername(e.target.value)} required />
+                    <User size={18} className="auth-input-icon" aria-hidden="true" />
+                    <input id="auth-username" name="username" type="text" autoComplete="nickname" className="input-field auth-input" placeholder={t('login.username')} value={username} onChange={e => setUsername(e.target.value)} required />
                   </div>
                 </div>
 
                 <div className="auth-field auth-field-row">
                   <div style={{ flex: 1 }}>
-                    <label className="label">{t('login.height')}</label>
+                    <label className="label" htmlFor="auth-height">{t('login.height')}</label>
                     <div className="auth-input-wrap">
-                      <Ruler size={18} className="auth-input-icon" />
-                      <input type="number" className="input-field auth-input" value={height} onChange={e => setHeight(e.target.value)} required />
+                      <Ruler size={18} className="auth-input-icon" aria-hidden="true" />
+                      <input id="auth-height" name="height" type="number" inputMode="numeric" autoComplete="off" className="input-field auth-input" value={height} onChange={e => setHeight(e.target.value)} required min={100} max={250} />
                     </div>
                   </div>
                   <div style={{ flex: 1 }}>
-                    <label className="label">{t('login.weight')}</label>
+                    <label className="label" htmlFor="auth-weight">{t('login.weight')}</label>
                     <div className="auth-input-wrap">
-                      <Weight size={18} className="auth-input-icon" />
-                      <input type="number" className="input-field auth-input" value={weight} onChange={e => setWeight(e.target.value)} required />
+                      <Weight size={18} className="auth-input-icon" aria-hidden="true" />
+                      <input id="auth-weight" name="weight" type="number" inputMode="decimal" autoComplete="off" className="input-field auth-input" value={weight} onChange={e => setWeight(e.target.value)} required min={30} max={300} />
                     </div>
                   </div>
                 </div>

@@ -535,14 +535,14 @@ export const Arena = () => {
       }
       @keyframes arena-block {
         0%   { transform: translateX(0) scale(1); filter: brightness(1); }
-        20%  { transform: translateX(-10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(230,232,236,0.55)); }
-        55%  { transform: translateX(-6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(230,232,236,0.38)); }
+        20%  { transform: translateX(-10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(250,255,105,0.55)); }
+        55%  { transform: translateX(-6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(250,255,105,0.38)); }
         100% { transform: translateX(0) scale(1); filter: brightness(1); }
       }
       @keyframes arena-block-enemy {
         0%   { transform: translateX(0) scale(1); filter: brightness(1); }
-        20%  { transform: translateX(10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(230,232,236,0.55)); }
-        55%  { transform: translateX(6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(230,232,236,0.38)); }
+        20%  { transform: translateX(10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(239,68,68,0.55)); }
+        55%  { transform: translateX(6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(239,68,68,0.38)); }
         100% { transform: translateX(0) scale(1); filter: brightness(1); }
       }
       @keyframes block-shield-anim {

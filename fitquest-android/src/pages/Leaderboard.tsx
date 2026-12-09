@@ -168,7 +168,7 @@ export const Leaderboard = () => {
       {fullBoard.length >= 3 && (
         <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', alignItems: 'flex-end', justifyContent: 'center' }}>
           {/* 2nd place */}
-          <div className="card animate-fade-in" style={{ flex: 1, padding: '10px 6px', textAlign: 'center', borderTop: '2px solid var(--border-strong)', borderRadius: '12px 12px 0 0' }}>
+          <div className="card animate-fade-in podium-card podium-second" style={{ flex: 1, padding: '10px 6px', textAlign: 'center', borderTop: '2px solid var(--border-strong)', borderRadius: '12px 12px 0 0' }}>
             <Medal size={22} color="var(--text-secondary)" style={{ margin: '0 auto 4px' }} />
             <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '2px' }}>#{fullBoard[1].rank}</div>
             <div style={{ fontSize: '10px', color: 'var(--text-primary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fullBoard[1].username}</div>
@@ -177,7 +177,7 @@ export const Leaderboard = () => {
             </div>
           </div>
           {/* 1st place */}
-          <div className="card animate-fade-in" style={{ flex: 1, padding: '14px 6px', textAlign: 'center', borderTop: '2px solid var(--accent)', borderRadius: '12px 12px 0 0', transform: 'translateY(-4px)' }}>
+          <div className="card animate-fade-in podium-card podium-first" style={{ flex: 1, padding: '14px 6px', textAlign: 'center', borderTop: '2px solid var(--accent)', borderRadius: '12px 12px 0 0', transform: 'translateY(-4px)' }}>
             <Medal size={28} color="var(--accent)" style={{ margin: '0 auto 4px' }} />
             <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--accent)', marginBottom: '2px' }}>#1</div>
             <div style={{ fontSize: '11px', color: 'var(--text-primary)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fullBoard[0].username}</div>
@@ -186,7 +186,7 @@ export const Leaderboard = () => {
             </div>
           </div>
           {/* 3rd place */}
-          <div className="card animate-fade-in" style={{ flex: 1, padding: '10px 6px', textAlign: 'center', borderTop: '2px solid var(--border-strong)', borderRadius: '12px 12px 0 0' }}>
+          <div className="card animate-fade-in podium-card podium-third" style={{ flex: 1, padding: '10px 6px', textAlign: 'center', borderTop: '2px solid var(--border-strong)', borderRadius: '12px 12px 0 0' }}>
             <Medal size={22} color="var(--muted)" style={{ margin: '0 auto 4px' }} />
             <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--muted)', marginBottom: '2px' }}>#{fullBoard[2].rank}</div>
             <div style={{ fontSize: '10px', color: 'var(--text-primary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fullBoard[2].username}</div>

@@ -27,3 +27,11 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Generated local artifacts
+graphify-out/
+__pycache__/
+*.pyc
+
+# Reference material, not project source
+Jak_pisac_prace_dr_L_Wieclaw_v3.8.docx

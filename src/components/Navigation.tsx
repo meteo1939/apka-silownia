@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Dumbbell, User, Trophy, Apple, Swords, Flame, Coins, TrendingUp } from 'lucide-react';
+import { Dumbbell, User, Trophy, Apple, Swords, Flame, Coins, TrendingUp, Play } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTranslation } from '../lib/translations';
 
@@ -51,6 +51,15 @@ export const Navigation = () => {
               );
             })}
           </nav>
+
+          <Link
+            to="/workout"
+            className="nav-cta"
+            title={t('dashboard.startWorkout')}
+            aria-label={t('dashboard.startWorkout')}
+          >
+            <Play size={16} fill="currentColor" />
+          </Link>
 
           {user && (
             <div className="nav-user">

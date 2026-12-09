@@ -1,0 +1,116 @@
+RAPORT POSTEPU PRACY DYPLOMOWEJ
+================================
+
+Autor:    Mateusz
+Data:     Wrzesien 2026
+Kierunek: Informatyka
+
+
+TEMAT PRACY
+-----------
+
+"Projekt i implementacja wieloplatformowej aplikacji mobilnej wspierajacej
+aktywnosc fizyczna z wykorzystaniem mechanizmow grywalizacji"
+
+Aplikacja nosi nazwe FitQuest i laczy funkcjonalnosc tradycyjnego dziennika
+treningowego z mechanikami gier RPG, motywujac uzytkownikow do regularnej
+aktywnosci fizycznej poprzez system progresji postaci, walki na arenie,
+zdobywania ekwipunku oraz rywalizacji w rankingu.
+
+
+CO ZOSTALO ZREALIZOWANE
+------------------------
+
+1. Architektura i stos technologiczny
+   - Kompletna aplikacja SPA w technologiach React 19 + TypeScript + Vite
+   - Zarzadzanie stanem przy uzyciu biblioteki Zustand z synchronizacja z baza danych
+   - Integracja z Supabase jako Backend-as-a-Service: uwierzytelnianie JWT, PostgreSQL, RLS
+   - Wdrozenie natywne na Android przy uzyciu frameworka Capacitor 8
+   - Projekt responsywny – zoptymalizowany pod urzadzenia mobilne (mobile-first)
+
+2. System uwierzytelniania i profilu uzytkownika
+   - Rejestracja i logowanie przez Supabase Auth (e-mail + haslo)
+   - Przechowywanie danych w chmurze: imie, waga, wzrost, streak, motyw, jezyk
+   - Dialog potwierdzenia przy wylogowaniu (bezpieczne UX)
+   - Automatyczne przywracanie sesji po ponownym uruchomieniu aplikacji
+
+3. System grywalizacji RPG (Gamification Engine)
+   - EXP i poziomy per partia miesniowa – 6 grup: Klatka, Plecy, Nogi, Ramiona, Barki, Brzuch
+   - Algorytm skalowania progow: EXP_TO_NEXT_LEVEL = 100 x level
+   - System Prestizu – globalna waluta rang, System Monet – waluta in-game
+   - Streak dzienny z kamieniami milowymi (3, 7, 14, 30, 60, 100, 365 dni)
+   - System osiagniec – odznaki za osiagniete cele
+
+4. Arena Gladiatorow – silnik walki turowej
+   - Proceduralny matchmaking z radarem i animowana konsola logow skanowania
+   - 6 przeciwnikow w 3 kategoriach trudnosci: Slaby (0.5x), Rowny (1.0x), Silny (1.6x)
+   - Algorytm turowy: HP, Armor, Damage, Dodge, Crit, Energy
+   - Mapowanie miesni na statystyki bojowe (np. Nogi = Dodge, Klatka = Armor)
+   - Animacje walki: doskok, unik, krytyczny blysk ekranu, ciecia
+   - Limit 3 walk na dobe z automatycznym resetem po polnocy
+
+5. Proceduralny system ekwipunku (Loot System)
+   - Generator losujacy z 18 szablonow i 3 slotow (Bron, Pancerz, Akcesorium)
+   - 4 stopnie rzadkosci: Common, Rare, Epic, Legendary z wagami probabilistycznymi
+   - Generator nazw z regulami gramatyki polskiej (dopasowanie koncowek przymiotnika)
+   - Animowany modal otwierania skrzyni (1.5s animacja 3D) zamiast natywnego alert()
+
+6. Tracker kalorii i makroskladnikow
+   - Wyliczanie BMR (Mifflin-St Jeor) i makroskladnikow (bialko: 2g/kg, tluszcze: 1g/kg)
+   - Wyszukiwarka produktow, formularz wlasnych posilkow, zestawy szybkiego dodawania
+   - Paski postepu makro: bialko / tluszcze / weglowodany z wartosciami X/Y
+
+7. Dziennik treningowy
+   - Gotowe plany FBW, PPL z modalnym podgladem przed zatwierdzeniem
+   - Baza 23+ cwiczen podzielonych na partie z opisami technicznymi
+   - Przyznawanie EXP konkretnym partiom miesniowym po zatwierdzeniu treningu
+
+8. Tablica wynikow (Leaderboard)
+   - Ranking globalny 100+ graczy – Prestiz, Streak, Suma Poziomow Miesni
+   - Widok "Znajomi" z mozliwoscia dodawania graczy po nazwie uzytkownika
+
+9. Personalizacja i lokalizacja (i18n)
+   - 5 motywow graficznych: Magma Dark, Gladiator Light, Emerald, Ocean Depths, Mythic Shadow
+   - Wlasny silnik tlumaczen PL/EN bez zewnetrznych bibliotek
+   - Tlumaczenia dynamiczne: nazwy przedmiotow, opisy cwiczen, logi walk na arenie
+   - Preferencje zapisywane w profilu uzytkownika w bazie danych Supabase
+
+10. Optymalizacje mobilne (UX/Android)
+    - Eliminacja podswietlen tapniecia (-webkit-tap-highlight-color: transparent)
+    - Blokada zaznaczania tekstu (user-select: none) z wyjatkiem pol formularzy
+    - Ukrywanie nawigacji przy przewijaniu w dol (animacja slide)
+    - Kompilacja natywna przez Capacitor (npx cap sync)
+
+
+CO POZOSTALO DO ZREALIZOWANIA
+------------------------------
+
+- Testy jednostkowe i integracyjne (Vitest) – logika walki, generator przedmiotow, BMR
+- Powiadomienia push – dzienne przypomnienia o treningu (Capacitor Local Notifications)
+- Tryb offline – localStorage/SQLite fallback przy braku polaczenia z Supabase
+- Prawdziwy multiplayer – zastapienie symulowanego rankingu danymi Supabase Realtime
+- Rozbudowa bazy kalorii – integracja z Open Food Facts API
+- Ekran onboardingu – kreator profilu dla nowych uzytkownikow
+- Dokumentacja techniczna – diagramy UML: ERD, diagram klas, diagram sekwencji walki
+- Publikacja w Google Play Store – podpisanie APK i wdrozenie produkcyjne
+
+
+STOS TECHNOLOGICZNY
+--------------------
+
+Warstwa                   | Technologia
+--------------------------|------------------------------------------
+Frontend (UI)             | React 19, TypeScript, Vite 8
+Zarzadzanie stanem        | Zustand 5
+Nawigacja (SPA)           | React Router DOM 7
+Backend / Auth / DB       | Supabase (PostgreSQL + JWT + RLS)
+Natywna platforma mobilna | Capacitor 8 (Android)
+Ikony                     | Lucide React
+Styl                      | CSS Variables (wlasny design system)
+Repozytorium              | GitHub – meteo1939/apka-silownia
+
+
+------------------------------------------------------------------
+Dokument wygenerowany na potrzeby zaliczenia postepu prac
+nad praca dyplomowa – Wrzesien 2026
+------------------------------------------------------------------

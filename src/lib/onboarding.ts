@@ -1,3 +1,4 @@
+import { calculateBMR } from './nutrition';
 import type { OnboardingData, WorkoutEquipment, WorkoutGoal, WorkoutLevel } from './workoutStorage';
 
 export const PLAN_META: Record<string, { days: number; level: WorkoutLevel | 'mixed'; equipment: WorkoutEquipment[] }> = {
@@ -30,7 +31,7 @@ export const calculateTargets = (
 ): Pick<OnboardingData, 'targetCalories' | 'protein' | 'carbs' | 'fat'> => {
   const safeWeight = weight > 0 ? weight : 70;
   const safeHeight = height > 0 ? height : 175;
-  const bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * 25 + 5;
+  const bmr = calculateBMR(safeWeight, safeHeight);
   const activity = daysPerWeek <= 2 ? 1.375 : daysPerWeek <= 4 ? 1.55 : 1.725;
   const adjustment = goal === 'mass' ? 300 : goal === 'cut' ? -400 : 0;
   const targetCalories = Math.max(1400, Math.round((bmr * activity + adjustment) / 10) * 10);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '../lib/supabaseClient';
+import { calculateBMR, parseMacros, type Macros } from '../lib/nutrition';
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   normalizeDashboardLayout,
@@ -116,7 +117,14 @@ export interface UserProfile {
   level: number;
   totalExp: number;
   muscleStats: Record<string, MuscleStat>;
-  meals?: { id: string, name: string, calories: number }[];
+  meals?: {
+    id: string;
+    name: string;
+    calories: number;
+    protein?: number;
+    carbs?: number;
+    fat?: number;
+  }[];
   heroIcon?: string;
   heroColor?: string;
   friends?: string[];
@@ -145,6 +153,9 @@ interface AuthState {
   dashboardLayout: DashboardLayout;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   register: (email: string, pass: string, username: string, height: number, weight: number) => Promise<{ success: boolean; error?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>;
+  updatePassword: (password: string) => Promise<{ success: boolean; error?: string }>;
+  deleteAccount: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   loadUserData: (userId: string) => Promise<void>;
   loadWorkoutHistory: (userId?: string) => Promise<void>;
@@ -158,7 +169,7 @@ interface AuthState {
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
   checkStreak: () => Promise<void>;
   awardAchievement: (achievementId: string) => Promise<void>;
-  logMeal: (name: string, calories: number) => Promise<void>;
+  logMeal: (name: string, calories: number, macros?: Macros) => Promise<void>;
   removeMeal: (id: string, calories: number) => Promise<void>;
   addFriend: (username: string) => void;
   removeFriend: (username: string) => void;
@@ -175,22 +186,20 @@ export const INITIAL_MUSCLES = ['Chest', 'Back', 'Legs', 'Arms', 'Core', 'Should
 
 export const EXP_TO_NEXT_LEVEL = (level: number) => 100 * level;
 
-export const calculateBMR = (weight: number, height: number) => {
-  return Math.round(10 * weight + 6.25 * height - 5 * 30 + 5);
-};
+export { calculateBMR };
 
 export const getPrestigeRank = (prestige: number = 0) => {
   const RANKS = [
-    { name: 'Osiłek', color: '#71767f', min: 0 },
-    { name: 'Adept', color: '#71767f', min: 200 },
-    { name: 'Wojownik', color: '#a3a8b0', min: 500 },
-    { name: 'Weteran', color: '#a3a8b0', min: 1000 },
-    { name: 'Brązowy Gladiator', color: '#a3a8b0', min: 2000 },
-    { name: 'Srebrny Gwardzista', color: '#eceef1', min: 3500 },
-    { name: 'Złoty Czempion', color: '#eceef1', min: 5500 },
-    { name: 'Diamentowy Tytan', color: '#eceef1', min: 8000 },
-    { name: 'Mistrz Areny', color: '#eceef1', min: 12000 },
-    { name: 'Żywa Legenda', color: '#eceef1', min: 18000 },
+    { name: 'Osiłek', color: '#888888', min: 0 },
+    { name: 'Adept', color: '#888888', min: 200 },
+    { name: 'Wojownik', color: '#cccccc', min: 500 },
+    { name: 'Weteran', color: '#cccccc', min: 1000 },
+    { name: 'Brązowy Gladiator', color: '#e6eb52', min: 2000 },
+    { name: 'Srebrny Gwardzista', color: '#e6eb52', min: 3500 },
+    { name: 'Złoty Czempion', color: '#d4ff3f', min: 5500 },
+    { name: 'Diamentowy Tytan', color: '#d4ff3f', min: 8000 },
+    { name: 'Mistrz Areny', color: '#d4ff3f', min: 12000 },
+    { name: 'Żywa Legenda', color: '#d4ff3f', min: 18000 },
   ];
 
   for (let i = RANKS.length - 1; i >= 0; i--) {
@@ -251,6 +260,9 @@ interface MealRow {
   user_id: string;
   name: string;
   calories: number;
+  protein?: number | null;
+  carbs?: number | null;
+  fat?: number | null;
   logged_date: string;
 }
 
@@ -294,7 +306,14 @@ const mapProfileFromDB = (
     armor: equipped?.armor || null,
     accessory: equipped?.accessory || null,
   },
-  meals: meals.map(m => ({ id: m.id, name: m.name, calories: m.calories })),
+  meals: meals.map(m => ({
+    id: m.id,
+    name: m.name,
+    calories: m.calories,
+    protein: m.protein ?? undefined,
+    carbs: m.carbs ?? undefined,
+    fat: m.fat ?? undefined,
+  })),
   theme: profile.theme || 'dark',
   language: profile.language || 'pl',
 });
@@ -631,6 +650,51 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
   },
 
+  requestPasswordReset: async (email) => {
+    try {
+      const configuredUrl = import.meta.env.VITE_APP_URL as string | undefined;
+      const origin = configuredUrl || window.location.origin;
+      const redirectTo = `${origin.replace(/\/$/, '')}/reset-password`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (e: unknown) {
+      console.error('Błąd wysyłania linku resetującego hasło:', e);
+      return { success: false, error: 'Brak połączenia z internetem lub serwerem.' };
+    }
+  },
+
+  updatePassword: async (password) => {
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (e: unknown) {
+      console.error('Błąd zmiany hasła:', e);
+      return { success: false, error: 'Brak połączenia z internetem lub serwerem.' };
+    }
+  },
+
+  deleteAccount: async () => {
+    try {
+      const { error } = await supabase.rpc('delete_own_account');
+      if (error) {
+        console.error('Nie udało się usunąć konta:', error);
+        return {
+          success: false,
+          error: error.message.includes('function')
+            ? 'Funkcja usuwania konta nie jest wdrożona. Uruchom migrację Supabase.'
+            : error.message,
+        };
+      }
+      await get().logout();
+      return { success: true };
+    } catch (e: unknown) {
+      console.error('Błąd usuwania konta:', e);
+      return { success: false, error: 'Brak połączenia z internetem lub serwerem.' };
+    }
+  },
+
   logout: async () => {
     await supabase.auth.signOut();
     set({
@@ -786,17 +850,34 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }));
   },
 
-  logMeal: async (name, calories) => {
+  logMeal: async (name, calories, macros) => {
     const { user } = get();
     if (!user) return;
 
+    const parsedMacros = macros ?? parseMacros(name);
     const today = new Date().toISOString().split('T')[0];
-    const { data, error } = await supabase.from('meals').insert({
+    const baseRow = {
       user_id: user.id,
       name,
       calories,
       logged_date: today
-    }).select().single();
+    };
+    const rowWithMacros = {
+      ...baseRow,
+      protein: parsedMacros.protein,
+      carbs: parsedMacros.carbs,
+      fat: parsedMacros.fat
+    };
+
+    let { data, error } = await supabase.from('meals').insert(rowWithMacros).select().single();
+
+    // Older Supabase projects may not have the macro migration yet. Keep the
+    // name suffix as a fallback instead of blocking the meal log.
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const retry = await supabase.from('meals').insert(baseRow).select().single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error('Nie udało się zapisać posiłku:', error);
@@ -804,7 +885,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     if (data) {
-      const newMeal = { id: data.id, name, calories };
+      const newMeal = {
+        id: data.id,
+        name,
+        calories,
+        protein: parsedMacros.protein,
+        carbs: parsedMacros.carbs,
+        fat: parsedMacros.fat,
+      };
       await supabase.from('profiles').update({
         consumed_calories: (user.consumedCalories || 0) + calories,
         updated_at: new Date().toISOString()

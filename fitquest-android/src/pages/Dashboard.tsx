@@ -32,10 +32,10 @@ const AVATARS = [
 
 // ——— Avatar border colours ———
 const AVATAR_COLORS = [
-  { id: 'magma',    value: '#c7cbd1', label: 'Stal' },
-  { id: 'silver',   value: '#9aa0a8', label: 'Srebro' },
-  { id: 'white',    value: '#f1f2f4', label: 'Biel' },
-  { id: 'graphite', value: '#5a5f66', label: 'Grafit' },
+  { id: 'magma',    value: '#d4ff3f', label: 'Neon' },
+  { id: 'silver',   value: '#cccccc', label: 'Srebro' },
+  { id: 'white',    value: '#ffffff', label: 'Biel' },
+  { id: 'graphite', value: '#5a5a5a', label: 'Grafit' },
 ];
 
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365];
@@ -68,10 +68,10 @@ const getNextMilestone = (streak: number) => {
 // ——— Rarity helpers ———
 const getRarityColor = (rarity: string) => {
   switch (rarity) {
-    case 'Legendary': return '#f7f8fa';
-    case 'Epic': return '#c9cdd3';
-    case 'Rare': return '#8b9098';
-    default: return '#6d7178';
+    case 'Legendary': return '#d4ff3f';
+    case 'Epic': return '#e6e6e6';
+    case 'Rare': return '#888888';
+    default: return '#5a5a5a';
   }
 };
 
@@ -84,6 +84,7 @@ export const Dashboard = () => {
   const onboarding = useAuthStore(state => state.onboarding);
   const dashboardLayout = useAuthStore(state => state.dashboardLayout);
   const logout = useAuthStore(state => state.logout);
+  const deleteAccount = useAuthStore(state => state.deleteAccount);
   const updateProfile = useAuthStore(state => state.updateProfile);
   const checkStreak = useAuthStore(state => state.checkStreak);
   const equipItem = useAuthStore(state => state.equipItem);
@@ -109,6 +110,9 @@ export const Dashboard = () => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [openingBox, setOpeningBox] = useState<'basic' | 'gladiator' | 'mythic' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [onboardingRequired] = useState(() => {
     try {
       return sessionStorage.getItem('fitquest_new_signup') === '1';
@@ -149,7 +153,7 @@ export const Dashboard = () => {
 
   const currentIconId = user?.heroIcon || 'Shield';
   const CurrentIconNode = AVATARS.find(a => a.id === currentIconId)?.icon || Shield;
-  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#c7cbd1';
+  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#d4ff3f';
 
   useEffect(() => { checkStreak(); }, [checkStreak]);
 
@@ -264,6 +268,44 @@ export const Dashboard = () => {
       <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
         {t('dashboard.openingBoxDesc')}
       </p>
+    </Modal>
+
+    {/* ——— DELETE ACCOUNT MODAL ——— */}
+    <Modal
+      open={showDeleteConfirm}
+      onClose={() => { if (!isDeleting) { setShowDeleteConfirm(false); setDeleteError(''); } }}
+      label={t('dashboard.deleteAccountConfirm')}
+      cardStyle={{ padding: '24px', width: '100%', maxWidth: '380px', border: '1px solid rgba(239, 68, 68, 0.45)', textAlign: 'center' }}
+    >
+      <AlertTriangle size={28} color="var(--danger)" style={{ margin: '0 auto 12px' }} />
+      <h3 style={{ fontSize: '18px', marginBottom: '8px' }}>{t('dashboard.deleteAccountConfirm')}</h3>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: '1.5' }}>
+        {t('dashboard.deleteAccountConfirmDesc')}
+      </p>
+      {deleteError && (
+        <p role="alert" style={{ fontSize: '12px', color: 'var(--danger)', marginBottom: '16px' }}>{deleteError}</p>
+      )}
+      <div style={{ display: 'flex', gap: '10px' }}>
+        <button className="btn btn-secondary" disabled={isDeleting} onClick={() => { setShowDeleteConfirm(false); setDeleteError(''); }} style={{ flex: 1 }}>{t('common.cancel')}</button>
+        <button
+          className="btn btn-primary"
+          disabled={isDeleting}
+          onClick={async () => {
+            setIsDeleting(true);
+            setDeleteError('');
+            const result = await deleteAccount();
+            setIsDeleting(false);
+            if (!result.success) {
+              setDeleteError(result.error || t('dashboard.deleteAccountError'));
+              return;
+            }
+            setShowDeleteConfirm(false);
+          }}
+          style={{ flex: 1, background: 'var(--danger)', borderColor: 'var(--danger)' }}
+        >
+          {isDeleting ? t('common.loading') : t('dashboard.deleteAccountBtn')}
+        </button>
+      </div>
     </Modal>
 
     {/* ——— LOGOUT CONFIRM MODAL ——— */}
@@ -694,6 +736,21 @@ export const Dashboard = () => {
                 })}
               </div>
             </div>
+
+            <div style={{ marginTop: '24px', paddingTop: '18px', borderTop: '1px solid var(--border)' }}>
+              <span className="label" style={{ marginBottom: '8px', color: 'var(--danger)' }}>{t('dashboard.dangerZone')}</span>
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: '12px' }}>
+                {t('dashboard.deleteAccountDesc')}
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => { setShowSettings(false); setShowDeleteConfirm(true); }}
+                style={{ width: '100%', borderColor: 'rgba(239, 68, 68, 0.45)', color: 'var(--danger)' }}
+              >
+                {t('dashboard.deleteAccount')}
+              </button>
+            </div>
       </Modal>
 
       {/* ——— ACHIEVEMENTS ——— */}
@@ -825,7 +882,7 @@ export const Dashboard = () => {
                 </p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
                   <div style={{ flex: 1, height: '6px', background: 'var(--surface-hover)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <div style={{ width: `${mPercent}%`, height: '100%', background: 'var(--accent-gradient)' }} />
+                    <div style={{ width: `${mPercent}%`, height: '100%', background: 'var(--accent)' }} />
                   </div>
                   <span style={{ fontSize: '10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontWeight: 'bold' }}>
                     {stat.level >= 1000 ? 'MAX' : `${stat.exp}/${mNextExp}`}

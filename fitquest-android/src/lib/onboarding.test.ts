@@ -50,9 +50,9 @@ describe('calculateTargets', () => {
     const targets = calculateTargets(70, 175, 'maintain', 3);
 
     expect(targets).toEqual({
-      targetCalories: 2590,
+      targetCalories: 2560,
       protein: 126,
-      carbs: 364,
+      carbs: 357,
       fat: 70,
     });
   });

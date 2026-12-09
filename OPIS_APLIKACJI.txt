@@ -1,0 +1,565 @@
+FITQUEST — OPIS APLIKACJI
+=========================
+
+
+1. CZYM JEST FITQUEST
+---------------------
+
+FitQuest to aplikacja webowa i mobilna do prowadzenia treningu siłowego,
+kontroli diety i śledzenia postępów, połączona z mechaniką gry RPG.
+Użytkownik prowadzi dziennik treningowy, zapisuje posiłki, zdobywa punkty
+doświadczenia i rozwija wirtualną postać. Aplikacja działa w przeglądarce
+jako PWA (instalowalna aplikacja webowa) oraz na Androidzie jako hybryda
+Capacitor/WebView. Dane są przechowywane w Supabase, czyli usłudze backendowej
+opartej na PostgreSQL.
+
+Aplikacja została zrealizowana w ramach pracy inżynierskiej. Jej celem nie jest
+zastąpienie trenera personalnego ani dietetyka, lecz dostarczenie jednego,
+spójnego narzędzia, które łączy realny trening z czytelnym postępem i motywacją.
+
+
+2. DO CZEGO SŁUŻY
+-----------------
+
+FitQuest służy do prowadzenia regularnego treningu siłowego i obserwowania
+jego efektów w jednym miejscu. Użytkownik może:
+
+- zapisywać plany i sesje treningowe,
+- kontrolować objętość, liczbę serii i rekordy osobiste,
+- liczyć kalorie oraz makroskładniki,
+- śledzić masę ciała i aktywność w kalendarzu,
+- zdobywać poziomy, monety i prestiż,
+- porównywać się z innymi w rankingu.
+
+Aplikacja jest przeznaczona przede wszystkim dla osób trenujących siłowo,
+zarówno początkujących, średniozaawansowanych, jak i zaawansowanych. Sprawdza
+się na siłowni, w domu i podczas treningu z hantlami.
+
+Główny problem, który rozwiązuje, to spadek motywacji wynikający z braku
+widocznego postępu. W wielu aplikacjach dane są rozproszone: trening w jednym
+miejscu, dieta w drugim, a postępy w notatkach. FitQuest łączy te obszary
+w jedną pętlę: trenujesz, zapisujesz, widzisz postęp, odbierasz nagrodę
+i wracasz do kolejnego treningu.
+
+
+3. CO ROBI APLIKACJA
+--------------------
+
+3.1. Konto i profil użytkownika
+
+Aplikacja obsługuje rejestrację i logowanie przez Supabase Auth. Rejestracja
+wymaga podania adresu e-mail, hasła, nazwy gladiatora, wzrostu i wagi oraz
+akceptacji regulaminu i polityki prywatności. Po rejestracji wysyłany jest
+link potwierdzający, a konto jest aktywowane po kliknięciu w wiadomość.
+
+Użytkownik może:
+- zalogować się i wylogować,
+- zresetować hasło przez e-mail i ustawić nowe na dedykowanej stronie,
+- usunąć konto wraz ze wszystkimi danymi,
+- edytować wagę, wzrost, ikonę bohatera i kolor obwódki,
+- zmienić język interfejsu na polski lub angielski.
+
+Profil zawiera poziom, sumę doświadczenia, serię dni, monety, prestiż, liczbę
+pozostałych walk, listę znajomych i ustawienia językowe. Dane są chronione
+politykami RLS (Row Level Security), dzięki czemu zalogowany użytkownik widzi
+tylko swoje rekordy.
+
+3.2. Onboarding
+
+Po pierwszym logowaniu uruchamiany jest krótki kreator konfiguracji postaci.
+Użytkownik odpowiada na cztery pytania:
+- jaki ma cel: masa, redukcja czy utrzymanie,
+- jakie ma doświadczenie: początkujący, średni czy zaawansowany,
+- ile dni w tygodniu chce trenować,
+- jaki sprzęt ma dostępny: brak sprzętu, hantle lub pełna siłownia.
+
+Na tej podstawie aplikacja dobiera plan treningowy oraz oblicza dzienne
+zapotrzebowanie kaloryczne i makroskładniki. Rekomendacja jest deterministyczna,
+czyli wynika z jasnych reguł, a nie z modelu uczenia maszynowego. Onboarding
+można pominąć i uzupełnić później z pulpitu lub widoku postępów.
+
+3.3. Pulpit
+
+Pulpit jest centrum dowodzenia aplikacji. Pokazuje:
+- poziom bohatera i pasek doświadczenia,
+- serię dni z rzędu (codzienne logowanie),
+- monety i prestiż,
+- statystyki sześciu partii mięśni: klatki, pleców, nóg, ramion, barków
+  i brzucha,
+- dane fizyczne: wagę, wzrost, BMI, PPM (BMR) i TDEE,
+- kalendarz aktywności,
+- osiągnięcia,
+- ekwipunek bojowy,
+- Czarny Rynek, czyli sklep ze skrzyniami.
+
+Użytkownik może personalizować układ pulpitu: zmieniać kolejność sekcji,
+ukrywać wybrane elementy i przywracać układ domyślny. Ustawienie jest zapisywane
+lokalnie i w metadanych konta.
+
+3.4. Trening
+
+Moduł treningowy jest najważniejszą częścią aplikacji. Zawiera:
+- sześć gotowych planów: Full Body Workout, Push/Pull/Legs, Upper/Lower,
+  Bro Split (klatka i biceps), trening w domu oraz trening z hantlami,
+- bazę 23 ćwiczeń przypisanych do sześciu partii mięśni,
+- aktywną sesję treningową,
+- możliwość dodania własnego ćwiczenia spoza planu,
+- zapis serii z ciężarem, liczbą powtórzeń i wskaźnikiem RPE
+  (subiektywna ocena wysiłku w skali 1–10),
+- notatki do ćwiczeń i do całej sesji,
+- timer przerw: 60, 90, 120 lub 180 sekund, z możliwością wydłużenia
+  o 30 sekund lub pominięcia,
+- podpowiedzi progresji na podstawie ostatniego treningu,
+- podsumowanie sesji: czas, objętość, liczba serii, nowe rekordy i EXP,
+- historię treningów z możliwością rozwinięcia szczegółów i usunięcia wpisu.
+
+Aktywna sesja jest zapisywana lokalnie po każdej zmianie, dzięki czemu
+odświeżenie strony nie powoduje utraty danych. Sesja jest przywracana, jeśli
+od jej rozpoczęcia minęło mniej niż 24 godziny.
+
+Po zakończeniu treningu aplikacja oblicza objętość, liczbę serii, listę partii
+mięśniowych, zdobyte doświadczenie oraz rekordy osobiste. Trening trafia do
+historii, a zdobyte doświadczenie (EXP) zasila poziom bohatera i poziomy
+zaangażowanych partii mięśni.
+
+3.5. Postępy
+
+Widok postępów pokazuje historię treningów w liczbach:
+- liczbę treningów łącznie i w bieżącym tygodniu,
+- łączną objętość i liczbę serii,
+- serię tygodni z rzędu i najdłuższą serię,
+- kalendarz aktywności w układzie miesięcznym i rocznym,
+- wykres objętości tygodniowej,
+- wykres częstotliwości treningów,
+- rekordy osobiste z szacowanym 1RM,
+- balans mięśni z ostatnich 30 dni,
+- trend masy ciała z możliwością dodania pomiaru,
+- listę ostatnich treningów.
+
+Wszystkie wykresy są rysowane w SVG lub CSS, bez zewnętrznej biblioteki
+wykresów. Dzięki temu aplikacja nie powiększa się o kolejną bibliotekę.
+
+3.6. Dieta
+
+Moduł żywieniowy pozwala zapisywać posiłki i kontrolować kalorie oraz
+makroskładniki. Aplikacja oblicza:
+- BMR (podstawowa przemiana materii) według wzoru Mifflina-St Jeora,
+- TDEE (całkowite dzienne zapotrzebowanie) z uwzględnieniem aktywności,
+- cel kaloryczny zależnie od wybranego celu: masa, redukcja lub utrzymanie,
+- cele białka, tłuszczów i węglowodanów.
+
+Baza produktów zawiera 31 pozycji. Użytkownik może wyszukać produkt, podać masę
+porcji i dodać go do dziennika. Można też dodać własny posiłek z dokładnymi
+makroskładnikami w sekcji Własny Produkt. Dostępne są trzy szybkie szablony
+posiłków: Śniadanie Siłacza, Obiad Gladiatora i Białkowy Shake.
+
+Dziennik pokazuje spożyte kalorie, pozostały limit oraz paski postępu białka,
+tłuszczów i węglowodanów. Licznik dotyczy bieżącego dnia i jest liczony na
+podstawie zapisanych posiłków. Wpisy można usuwać pojedynczo.
+
+3.7. Arena
+
+Arena Gladiatorów jest symulacją walki turowej. Użytkownik może stoczyć
+maksymalnie pięć walk dziennie. Przed walką uruchamiany jest matchmaking,
+który generuje sześciu przeciwników: dwóch słabych, dwóch równych i dwóch
+silnych. Poziom trudności wpływa na nagrodę: 0,5×, 1,0× lub 1,6×.
+
+Statystyki gracza wynikają z poziomów partii mięśni oraz bonusów z ekwipunku:
+- brzuch daje HP, czyli punkty życia,
+- plecy dają energię,
+- ramiona dają obrażenia,
+- nogi dają szansę na unik,
+- barki dają szansę na cios krytyczny,
+- klatka daje pancerz.
+
+Walka jest rozgrywana automatycznie, ale wizualnie rozłożona w czasie. Widać
+log zdarzeń, animacje ataku, uniku, bloku i trafienia krytycznego oraz paski HP
+i energii. Zwycięstwo daje monety i prestiż. Porażka nie odejmuje prestiżu.
+Arena jest symulacją lokalną, a nie trybem multiplayer.
+
+3.8. Ekwipunek i Czarny Rynek
+
+Ekwipunek ma trzy sloty: broń, pancerz i akcesorium. Przedmioty są generowane
+losowo z 18 szablonów i występują w czterech rzadkościach: Common, Rare, Epic
+i Legendary. Rzadkość wpływa na wartość bonusu.
+
+Przedmiot można zdobyć na dwa sposoby:
+- losowo po treningu, z prawdopodobieństwem 30 procent,
+- kupując skrzynię na Czarnym Rynku.
+
+Skrzynia Biedaka kosztuje 50 monet, Pudło Gladiatora 200 monet, a Mityczny
+Relikwiarz 1000 monet. Zakup jest animowany, a przedmiot trafia do ekwipunku
+niezależnie od tego, czy użytkownik zamknie okno z nagrodą. Założony przedmiot
+zwiększa odpowiednie statystyki walki.
+
+3.9. Ranking
+
+Ranking Gladiatorów porównuje użytkowników w trzech kategoriach:
+- prestiż,
+- seria dni,
+- suma poziomów mięśni.
+
+Można przełączać się między rankingiem globalnym a listą znajomych. Ranking
+globalny jest zasilany danymi symulowanymi: 90 profili wygenerowanych i 10
+nazwanych zawodników. Dzięki temu interfejs i mechanika porównania są
+przetestowane bez wdrażania prawdziwego trybu multiplayer. Użytkownik może
+dodawać znajomych po nazwie gladiatora; lista jest przechowywana w profilu
+i filtruje ranking.
+
+3.10. Ustawienia i personalizacja
+
+Ustawienia obejmują:
+- wybór języka polskiego lub angielskiego,
+- zmianę ikony bohatera,
+- zmianę koloru obwódki awatara,
+- personalizację układu pulpitu,
+- wylogowanie,
+- usunięcie konta.
+
+Aplikacja ma jeden ciemny motyw glassmorphism: głębokie tło #050708
+z rozmytymi poświatami, półprzezroczyste karty z efektem blur, limonkowy
+akcent #d4ff3f oraz cyan #6ee7f5 i bursztyn #ffb16e jako akcenty wtórne.
+Czerwień jest zarezerwowana dla błędów, alertów, pasków HP i działań
+destrukcyjnych.
+
+3.11. PWA i wersja Android
+
+Wersja webowa jest instalowalna jako PWA. Manifest zawiera nazwę, ikony i tryb
+standalone, a service worker Workbox buforuje powłokę aplikacji i fonty.
+Dzięki temu powłoka aplikacji otwiera się nawet bez połączenia, choć pobieranie
+danych nadal wymaga sieci.
+
+Wersja Android jest budowana z tej samej bazy kodu React przy użyciu Capacitora.
+Aplikacja działa w systemowym WebView, ma własną ikonę, nazwę i ekran startowy.
+To hybryda, a nie natywny port w Kotlinie. Minimalna wersja Androida to 7.0
+(minSdkVersion 24), a kompilacja jest wykonana dla Android SDK 36.
+
+
+4. JAK DZIAŁA APLIKACJA
+-----------------------
+
+4.1. Architektura
+
+Aplikacja jest zbudowana warstwowo:
+
+- Warstwa prezentacji: React 19 i TypeScript. Strony są ładowane leniwie przez
+  React.lazy i Suspense, a routing obsługuje React Router.
+- Warstwa stanu: Zustand. Jeden główny store przechowuje profil, statystyki
+  mięśni, historię treningów, osiągnięcia, ekwipunek, posiłki, onboarding,
+  dziennik masy ciała i układ pulpitu.
+- Warstwa logiki domenowej: katalog src/lib. Znajdują się tam funkcje
+  obliczające statystyki sesji, szacujące 1RM, generujące sugestie progresji,
+  rekomendujące plan, liczące kalorie i makro, normalizujące układ pulpitu
+  i odmieniające rzeczowniki.
+- Warstwa danych: Supabase (Auth, PostgreSQL, RLS) oraz localStorage.
+- Warstwa mobilna: Capacitor 8 i systemowy WebView.
+
+Nie ma własnego serwera aplikacyjnego. Klient łączy się z Supabase bezpośrednio,
+a bezpieczeństwo zapewniają polityki RLS.
+
+4.2. Przepływ zapisu treningu
+
+Najważniejszym mechanizmem jest zapis treningu:
+
+1. Użytkownik kończy sesję i klika „Zapisz trening”.
+2. Widok treningu oblicza statystyki: objętość, serie, partie mięśni, EXP
+   i rekordy.
+3. Funkcja saveWorkoutLog próbuje wykonać upsert w tabeli workouts. Upsert
+   oznacza zapis, który wstawia nowy rekord albo aktualizuje istniejący.
+4. Jeśli zapis się powiedzie, store przyznaje EXP, aktualizuje poziomy mięśni,
+   sprawdza osiągnięcia i zwraca podsumowanie do widoku.
+5. Jeśli zapis się nie powiedzie, rekord trafia do lokalnej kolejki z flagą
+   pendingSync. OfflineBanner pokazuje liczbę oczekujących treningów.
+6. Po powrocie sieci trening jest ponawiany. Idempotentny identyfikator sesji
+   (UUID) zapobiega duplikatom.
+7. EXP jest przyznawany dopiero po potwierdzeniu zapisu w bazie.
+
+Dzięki temu użytkownik nie widzi nagrody za trening, który nigdy nie trafił do
+chmury. Rozwiązanie jest prostsze niż pełna kolejka wielu typów operacji, ale
+oznacza, że tylko treningi są w pełni odporne na brak sieci. Posiłki, ekwipunek
+i walki wymagają połączenia.
+
+4.3. Model danych
+
+Baza aplikacji składa się z siedmiu tabel:
+- profiles: profil, poziom, EXP, seria dni, monety, prestiż, pozostałe walki,
+  język i znajomi,
+- muscle_stats: poziom i EXP sześciu partii mięśni,
+- workouts: nagłówek sesji i szczegóły w kolumnie details typu jsonb,
+- meals: posiłki, kalorie, data, białko, węglowodany, tłuszcze,
+- achievements: zdobyte osiągnięcia,
+- inventory: przedmioty, nazwa, typ, rzadkość, statystyka i wartość,
+- equipped_items: trzy sloty: broń, pancerz i akcesorium.
+
+Szczegóły sesji są przechowywane w formacie jsonb, czyli JSON obsługiwanym przez
+PostgreSQL. To kompromis: prostszy zapis i synchronizacja, kosztem trudniejszych
+zapytań analitycznych po pojedynczej serii. Przy obecnej skali analiza odbywa
+się po stronie klienta.
+
+Baza ćwiczeń i planów jest w kodzie: 23 ćwiczenia i 6 planów. Baza produktów
+żywieniowych liczy 31 pozycji. Identyfikatory treningów są generowane po stronie
+klienta, co umożliwia idempotentny upsert. Przedmioty również otrzymują
+identyfikator po stronie klienta.
+
+4.4. Bezpieczeństwo
+
+Bezpieczeństwo danych opiera się na Supabase Auth i politykach RLS. Każda tabela
+z danymi użytkownika ma politykę porównującą auth.uid() z identyfikatorem
+właściciela rekordu. Klient używa wyłącznie publicznego klucza anon; klucz
+service_role nie występuje w aplikacji.
+
+Po rejestracji trigger handle_new_user tworzy profil i sześć rekordów
+muscle_stats. Bezpośrednie wywołanie funkcji triggera odebrano rolom public,
+anon i authenticated. Samodzielne usunięcie konta realizuje funkcja
+delete_own_account, która działa jako SECURITY DEFINER, pobiera identyfikator
+wyłącznie z auth.uid() i usuwa dane zależne, profil oraz konto.
+
+Aplikacja nie oferuje uwierzytelniania dwuskładnikowego, a hasło musi mieć
+minimum sześć znaków. To ograniczenia zakresu, opisane w pracy.
+
+4.5. Grywalizacja i algorytmy
+
+Doświadczenie (EXP) jest obliczane według wzoru:
+
+EXP = liczba ukończonych ćwiczeń * 20 + liczba ukończonych serii * 10
+      + floor(objętość / 1000)
+
+Przykład: 4 ukończone ćwiczenia, 12 ukończonych serii i objętość 6000 kg
+dają 80 + 120 + 6 = 206 EXP.
+
+Próg awansu na kolejny poziom wynosi 100 * poziom. Poziom maksymalny to 1000.
+Każda partia mięśni ma osobny poziom i osobny EXP. Dzięki temu widać, które
+partie są rozwijane regularnie, a które są zaniedbane.
+
+Prestiż jest zdobywany za zwycięstwa na Arenie. Rangi tworzą dziesięć progów:
+Osiłek, Adept, Wojownik, Weteran, Brązowy Gladiator, Srebrny Gwardzista,
+Złoty Czempion, Diamentowy Tytan, Mistrz Areny i Żywa Legenda. Prestiż nie
+maleje po przegranej.
+
+Seria dni jest liczona na podstawie daty logowania i zeruje się po przerwie
+dłuższej niż jeden dzień. Kamienie milowe to 3, 7, 14, 30, 60, 100 i 365 dni.
+Osiągnięcia są przyznawane za konkretne zdarzenia: pierwszy zapisany trening,
+sesję o objętości powyżej 1000 kg oraz ustanowienie rekordu osobistego.
+
+Rekordy osobiste są wykrywane przez porównanie szacowanego 1RM (ciężar
+maksymalny na jedno powtórzenie) z historią danego ćwiczenia. Aplikacja korzysta
+ze wzoru Epleya:
+
+1RM = ciężar * (1 + liczba powtórzeń / 30)
+
+Wynik jest zaokrąglany do jednego miejsca po przecinku. Dla ćwiczeń z masą
+ciała, gdzie ciężar wynosi zero, rekord nie jest tworzony.
+
+Sugestia progresji jest obliczana na podstawie ostatniego treningu z danym
+ćwiczeniem. Jeśli wszystkie ukończone serie osiągnęły cel, aplikacja zwiększa
+ciężar o 5 kg dla nóg i pleców, 2,5 kg dla klatki i barków, 1,25 kg dla ramion
+i 0 kg dla brzucha. W przeciwnym razie zaleca powtórzenie poprzedniego ciężaru.
+Wynik jest zaokrąglany do 0,25 kg. Dla ćwiczeń z masą ciała, gdzie ciężar
+wynosi zero, aplikacja proponuje dodatkowe powtórzenie zamiast zwiększenia
+ciężaru.
+
+4.6. Dieta i obliczenia kaloryczne
+
+BMR jest obliczany uproszczonym wzorem Mifflina-St Jeora:
+
+BMR = 10 * masa + 6,25 * wzrost - 5 * wiek + 5
+
+Profil nie przechowuje daty urodzenia, dlatego moduł diety i onboarding
+przyjmują stały wiek 30 lat. Ten sam wiek jest używany w obu modułach, dzięki
+czemu dają identyczny wynik. Wzór nie uwzględnia płci, składu ciała ani poziomu
+tkanki tłuszczowej, więc wynik ma charakter orientacyjny.
+
+Pulpit oblicza PPM i TDEE według innych założeń: przyjmuje wiek 25 lat i stały
+współczynnik aktywności 1,55, dlatego pokazane tam wartości mogą różnić się od
+celu kalorycznego z modułu diety.
+
+Współczynnik aktywności zależy od liczby dni treningowych:
+- 2 dni lub mniej: 1,375,
+- 3–4 dni: 1,55,
+- 5 dni lub więcej: 1,725.
+
+Do wyniku dodawane jest 300 kcal dla celu masowego lub odejmowane 400 kcal dla
+redukcji. Wynik jest zaokrąglany do 10 kcal i ograniczony od dołu do 1400 kcal.
+
+Białko wynosi 1,8 g/kg dla utrzymania, 2,0 g/kg dla masy i 2,2 g/kg dla
+redukcji. Tłuszcze wynoszą 1,0 g/kg dla utrzymania i masy oraz 0,9 g/kg dla
+redukcji. Węglowodany uzupełniają pozostałą część bilansu kalorycznego,
+z minimum 50 g.
+
+4.7. Rekomendacja planu treningowego
+
+Rekomendacja planu jest deterministyczna:
+- brak sprzętu kieruje do planu domowego,
+- dostęp do hantli kieruje do planu z hantlami,
+- pełna siłownia i 2 dni lub mniej oznaczają Full Body Workout,
+- pełna siłownia i poziom początkujący oznaczają Full Body Workout,
+- pełna siłownia, poziom średni i 3 dni oznaczają Push/Pull/Legs,
+- pełna siłownia, poziom średni i 4 dni lub więcej oznaczają Upper/Lower,
+- pełna siłownia, poziom zaawansowany i 3–4 dni oznaczają Upper/Lower,
+- pełna siłownia, poziom zaawansowany i 5 dni lub więcej oznaczają Bro Split.
+
+To nie jest model uczenia maszynowego, lecz czytelny zbiór reguł, który można
+wyjaśnić użytkownikowi i przetestować jednostkowo.
+
+4.8. Arena
+
+Przed walką aplikacja generuje sześciu przeciwników. Słabi mają sumę poziomów
+od 75 do 85 procent sumy gracza, równi od 95 do 105 procent, a silni od 115 do
+130 procent. Statystyki przeciwnika są wyprowadzane z sumy jego poziomów.
+
+Walka jest rozgrywana automatycznie, ale wizualnie rozłożona w czasie. W każdej
+turze atakujący może zostać uniknięty, obrońca może zablokować cios, a atak może
+być krytyczny. Kolejność sprawdzeń ma znaczenie: najpierw unik, potem blok,
+a na końcu cios krytyczny. Walka jest ograniczona do 100 tur, co zabezpiecza
+przed nieskończoną pętlą.
+
+Zwycięstwo daje prestiż i monety. Bazowy prestiż wynosi
+floor(suma poziomów przeciwnika / 2) + 10, a bazowe monety
+floor(suma poziomów * 1,5) + 20. Nagroda jest mnożona przez współczynnik
+trudności: 0,5 dla słabego, 1,0 dla równego i 1,6 dla silnego przeciwnika.
+Przegrana nie daje nagrody i nie odejmuje prestiżu.
+
+Limit pięciu walk dziennie jest przechowywany w profilu. Przy każdym wejściu na
+arenę aplikacja porównuje datę ostatniego resetu z bieżącą datą. Dzięki temu
+odświeżenie strony nie pozwala obejść limitu.
+
+4.9. Offline i PWA
+
+Aktywna sesja treningowa jest zapisywana w localStorage po każdej zmianie.
+Jest przywracana tylko wtedy, gdy od jej rozpoczęcia minęło mniej niż
+24 godziny. Kolejka treningów oczekujących na synchronizację jest kluczowana
+identyfikatorem użytkownika, co ogranicza ryzyko pomieszania danych różnych
+kont na wspólnym urządzeniu.
+
+Workbox zapisuje w pamięci podręcznej 42 zasoby o łącznym rozmiarze 969,07 KiB.
+Manifest PWA zawiera nazwę FitQuest, kolory, ikony 192 i 512 pikseli oraz ikonę
+maskowalną. Pamięć podręczna nie zastępuje backendu: posiłki, ekwipunek i arena
+nadal wymagają sieci.
+
+4.10. Wersja Android
+
+Wersja Android jest budowana z tej samej aplikacji React przy użyciu Capacitora.
+Konfiguracja zawiera identyfikator com.fitquest.app, nazwę FitQuest i katalog
+zasobów dist. Projekt natywny ma minSdkVersion 24, compileSdkVersion 36
+i targetSdkVersion 36, co oznacza wsparcie dla Androida 7.0 i nowszych.
+
+Proces budowy składa się z czterech kroków:
+1. npm run build tworzy produkcyjne pliki w katalogu dist.
+2. npx cap sync android kopiuje je do projektu Android.
+3. gradlew assembleDebug kompiluje APK.
+4. APK jest instalowany i uruchamiany na urządzeniu.
+
+Debugowy APK ma rozmiar 4 605 423 bajtów. Aplikacja działa w systemowym WebView,
+więc nie jest w pełni natywna. To hybryda: jedna baza kodu, wspólny interfejs
+i logika, ale zależna od WebView i bez zaawansowanych API urządzenia.
+
+4.11. Typowy przepływ użytkownika
+
+1. Użytkownik zakłada konto, potwierdza adres e-mail i loguje się.
+2. Przechodzi onboarding, wybiera cel, doświadczenie, liczbę dni treningowych
+   i dostępny sprzęt. Aplikacja proponuje plan i oblicza cel kaloryczny.
+3. W widoku Trening wybiera plan, zapisuje serie, ciężar, powtórzenia i RPE,
+   korzysta z timera przerw i podpowiedzi progresji.
+4. Po treningu zapisuje sesję. Aplikacja oblicza objętość, EXP i rekordy.
+   Jeśli sieć jest niedostępna, zapis trafia do kolejki, a EXP i osiągnięcia
+   są przyznawane po synchronizacji.
+5. W Postępach sprawdza wykresy, heatmapę, rekordy i trend masy ciała.
+6. W Diecie zapisuje posiłki i kontroluje kalorie oraz makroskładniki.
+7. Na Arenie walczy, zdobywa monety i prestiż, a na Czarnym Rynku wymienia
+   monety na ekwipunek.
+8. W Rankingu porównuje prestiż, serię dni i sumę poziomów mięśni.
+9. Wraca do kolejnego treningu; pętla się zamyka.
+
+
+5. TECHNOLOGIE
+--------------
+
+Frontend:
+- React 19,
+- TypeScript,
+- Vite,
+- React Router,
+- Zustand,
+- Lucide React (ikony),
+- CSS ze zmiennymi.
+
+Backend i dane:
+- Supabase Auth,
+- PostgreSQL,
+- Row Level Security,
+- Supabase JS.
+
+Mobile i PWA:
+- Capacitor 8,
+- Android SDK 36,
+- vite-plugin-pwa,
+- Workbox.
+
+Jakość:
+- Vitest,
+- ESLint,
+- GitHub Actions,
+- build produkcyjny i debugowy APK w CI.
+
+Aplikacja nie korzysta z zewnętrznej biblioteki wykresów. Wykresy są rysowane
+w SVG lub CSS, co zmniejsza rozmiar aplikacji.
+
+
+6. JAKOŚĆ I WYNIKI
+------------------
+
+W projekcie znajduje się 51 testów jednostkowych w 5 plikach. Obejmują one
+logikę planów, obliczenia BMR i makro, pluralizację, kolejność pulpitu oraz
+magazyn treningów. Wszystkie testy przechodzą.
+
+Wyniki pomiarów z pracy:
+- build produkcyjny: 10,95 s,
+- faza Vite: 0,97 s,
+- katalog dist: 1 011 269 bajtów w 38 plikach,
+- rozmiar po gzip: 218 756 bajtów,
+- PWA: 42 zasoby, 969,07 KiB,
+- APK debug: 4 605 423 bajty.
+
+Wykonano również 13 manualnych scenariuszy funkcjonalnych, m.in. rejestrację,
+onboarding, trening, zapis offline, arenę, dietę, ranking i responsywność.
+Nie ma testów E2E, pomiaru pokrycia kodu ani testów na fizycznym urządzeniu.
+
+
+7. OGRANICZENIA
+---------------
+
+Aplikacja ma świadomie ograniczony zakres:
+- Arena jest lokalną symulacją, a nie trybem multiplayer.
+- Ranking globalny jest symulowany.
+- Android to hybryda Capacitor/WebView, a nie natywny port.
+- Pełny offline dotyczy treningów; dieta, ekwipunek i arena wymagają sieci.
+- BMR w module diety i onboardingu przyjmuje stały wiek 30 lat, a pulpit
+  oblicza PPM z wiekiem 25 lat i stałym współczynnikiem 1,55; wartości mogą się
+  różnić.
+- Brak uwierzytelniania dwuskładnikowego.
+- Brak testów E2E, testów na fizycznym urządzeniu i badań z rzeczywistymi
+  użytkownikami.
+- Brak powiadomień push, integracji z Health Connect i pełnego kalendarza
+  planów treningowych.
+- Brak eksportu danych i importu z innych aplikacji.
+
+Te ograniczenia są opisane w pracy i nie uniemożliwiają korzystania
+z aplikacji w zakresie objętym projektem.
+
+
+8. PODSUMOWANIE
+---------------
+
+FitQuest łączy dziennik treningowy, kontrolę diety, analizę postępów i mechanikę
+gry RPG w jednej aplikacji. Użytkownik zapisuje realny trening, widzi jego
+wpływ na poziomy mięśni i statystyki postaci, a następnie wykorzystuje rozwój
+postaci na Arenie i w rankingu.
+
+Najważniejsza część projektu to spójna pętla:
+trening → zapis → postęp → nagroda → powrót.
+
+Aplikacja jest dostępna jako PWA oraz jako hybrydowa wersja Android. Dane są
+przechowywane w Supabase i chronione politykami RLS, a treningi są zapisywane
+lokalnie i synchronizowane po powrocie sieci. Dzięki temu FitQuest jest nie
+tylko licznikiem serii, ale narzędziem, które pomaga utrzymać regularność
+i pokazuje, że realna praca przekłada się na widoczny efekt.

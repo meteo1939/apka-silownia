@@ -3,6 +3,7 @@ import { useAuthStore, calculateBMR } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
 import { useTranslation } from '../lib/translations';
 import { goalLabelKey } from '../lib/onboarding';
+import { addMacros, parseMacros, roundMacros, type Macros } from '../lib/nutrition';
 import { Plus, Trash2, Scale, Search, Sparkles } from 'lucide-react';
 
 const INGREDIENTS = [
@@ -85,16 +86,15 @@ const translateIngredientName = (name: string, lang: string): string => {
   return result;
 };
 
-const parseMacros = (name: string) => {
-  const match = name.match(/\|P:(\d+(\.\d+)?)g,C:(\d+(\.\d+)?)g,F:(\d+(\.\d+)?)g/);
-  if (match) {
-    return {
-      protein: parseFloat(match[1]),
-      carbs: parseFloat(match[3]),
-      fat: parseFloat(match[5])
-    };
+const mealMacros = (meal: { name: string; protein?: number; carbs?: number; fat?: number }): Macros => {
+  if (
+    typeof meal.protein === 'number' &&
+    typeof meal.carbs === 'number' &&
+    typeof meal.fat === 'number'
+  ) {
+    return { protein: meal.protein, carbs: meal.carbs, fat: meal.fat };
   }
-  return { protein: 0, carbs: 0, fat: 0 };
+  return parseMacros(meal.name);
 };
 
 const getDisplayName = (name: string, lang: string) => {
@@ -133,22 +133,15 @@ export const Calories = () => {
   const carbsTarget = onboarding?.carbs || Math.round((tdee - (proteinTarget * 4) - (fatTarget * 9)) / 4);
 
   // Sum current macros
-  let totalProtein = 0;
-  let totalCarbs = 0;
-  let totalFat = 0;
-
-  if (user.meals) {
-    user.meals.forEach(meal => {
-      const macros = parseMacros(meal.name);
-      totalProtein += macros.protein;
-      totalCarbs += macros.carbs;
-      totalFat += macros.fat;
-    });
-  }
-
-  totalProtein = Math.round(totalProtein * 10) / 10;
-  totalCarbs = Math.round(totalCarbs * 10) / 10;
-  totalFat = Math.round(totalFat * 10) / 10;
+  const totalMacros = roundMacros(
+    (user.meals ?? []).reduce(
+      (total, meal) => addMacros(total, mealMacros(meal)),
+      { protein: 0, carbs: 0, fat: 0 }
+    )
+  );
+  const totalProtein = totalMacros.protein;
+  const totalCarbs = totalMacros.carbs;
+  const totalFat = totalMacros.fat;
 
   const pPercent = Math.min(100, Math.round((totalProtein / proteinTarget) * 100));
   const cPercent = Math.min(100, Math.round((totalCarbs / carbsTarget) * 100));
@@ -473,7 +466,7 @@ export const Calories = () => {
         ) : (
           <div className="meal-list">
             {user.meals.map((meal) => {
-              const m = parseMacros(meal.name);
+              const m = mealMacros(meal);
               const displayName = getDisplayName(meal.name, lang);
               return (
                 <div key={meal.id} className="meal-row">
