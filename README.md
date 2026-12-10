@@ -56,7 +56,7 @@ Projekt składa się z dwóch powiązanych części:
   - Możliwość pominięcia i uzupełnienia konfiguracji później z pulpitu lub strony Postępów.
 - **🏆 Tablica Wyników (Leaderboard)**: Ranking prestiżu z trzema kryteriami i widokiem znajomych.
 - **🎨 Spójny ciemny interfejs i nawigacja**:
-  - Ciemny motyw **glassmorphism**: głębokie tło z rozmytymi poświatami, półprzezroczyste karty z blur, limonkowe akcenty (`#d4ff3f`) oraz cyan i bursztyn jako akcenty wtórne. Czerwień wyłącznie dla alertów, błędów i pasków HP.
+  - Ciemny motyw **graphite**: grafitowe tło, półprzezroczyste karty z subtelnym rozmyciem i cieniami, stonowane stalowe akcenty (`#9aa3ad`) oraz chłodny błękit i ciepły taupe jako akcenty wtórne. Czerwień wyłącznie dla alertów, błędów i pasków HP.
   - **Nawigacja pływająca**: desktopowy pill-nav u góry i mobilny pasek unoszący się nad dołem ekranu, oba ze szkłem i podświetleniem aktywnej sekcji.
   - Responsywny układ: dwukolumnowy pulpit na szerokich ekranach, szerokości stron ograniczone dla czytelności.
   - Samodzielne hostowane fonty Inter i JetBrains Mono, obsługa `prefers-reduced-motion`, widoczny focus i link „Przejdź do treści”.

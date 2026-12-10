@@ -245,16 +245,16 @@ export { calculateBMR };
 
 export const getPrestigeRank = (prestige: number = 0) => {
   const RANKS = [
-    { name: 'Osiłek', color: '#888888', min: 0 },
-    { name: 'Adept', color: '#888888', min: 200 },
-    { name: 'Wojownik', color: '#cccccc', min: 500 },
-    { name: 'Weteran', color: '#cccccc', min: 1000 },
-    { name: 'Brązowy Gladiator', color: '#e6eb52', min: 2000 },
-    { name: 'Srebrny Gwardzista', color: '#e6eb52', min: 3500 },
-    { name: 'Złoty Czempion', color: '#d4ff3f', min: 5500 },
-    { name: 'Diamentowy Tytan', color: '#d4ff3f', min: 8000 },
-    { name: 'Mistrz Areny', color: '#d4ff3f', min: 12000 },
-    { name: 'Żywa Legenda', color: '#d4ff3f', min: 18000 },
+    { name: 'Osiłek', color: '#7f8790', min: 0 },
+    { name: 'Adept', color: '#7f8790', min: 200 },
+    { name: 'Wojownik', color: '#aab2bc', min: 500 },
+    { name: 'Weteran', color: '#aab2bc', min: 1000 },
+    { name: 'Brązowy Gladiator', color: '#b0b7bf', min: 2000 },
+    { name: 'Srebrny Gwardzista', color: '#b0b7bf', min: 3500 },
+    { name: 'Złoty Czempion', color: '#c0a878', min: 5500 },
+    { name: 'Diamentowy Tytan', color: '#c0a878', min: 8000 },
+    { name: 'Mistrz Areny', color: '#c0a878', min: 12000 },
+    { name: 'Żywa Legenda', color: '#c0a878', min: 18000 },
   ];
 
   for (let i = RANKS.length - 1; i >= 0; i--) {

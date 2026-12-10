@@ -48,7 +48,7 @@ const AVATARS = [
 
 // ——— Avatar border colours ———
 const AVATAR_COLORS = [
-  { id: 'magma',    value: '#d4ff3f', label: 'Neon' },
+  { id: 'magma',    value: '#9aa3ad', label: 'Stal' },
   { id: 'silver',   value: '#cccccc', label: 'Srebro' },
   { id: 'white',    value: '#ffffff', label: 'Biel' },
   { id: 'graphite', value: '#5a5a5a', label: 'Grafit' },
@@ -88,10 +88,10 @@ const getNextMilestone = (streak: number) => {
 // ——— Rarity helpers ———
 const getRarityColor = (rarity: string) => {
   switch (rarity) {
-    case 'Legendary': return '#d4ff3f';
-    case 'Epic': return '#e6e6e6';
-    case 'Rare': return '#888888';
-    default: return '#5a5a5a';
+    case 'Legendary': return '#c0a878';
+    case 'Epic': return '#c2c7ce';
+    case 'Rare': return '#8b9bab';
+    default: return '#6f767e';
   }
 };
 
@@ -189,7 +189,7 @@ export const Dashboard = () => {
 
   const currentIconId = user?.heroIcon || 'Shield';
   const CurrentIconNode = AVATARS.find(a => a.id === currentIconId)?.icon || Shield;
-  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#d4ff3f';
+  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#9aa3ad';
   const selectedTitle = getAchievementTitle(gamification.title, lang === 'en' ? 'en' : 'pl')
     ?? getDefaultTitle(user?.achievements || [], lang === 'en' ? 'en' : 'pl');
 

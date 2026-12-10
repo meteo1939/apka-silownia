@@ -6,12 +6,12 @@ export interface ArenaDivision {
 }
 
 export const ARENA_DIVISIONS: ArenaDivision[] = [
-  { id: 'bronze', min: 0, color: '#c98b5e', name: { pl: 'Brąz', en: 'Bronze' } },
-  { id: 'silver', min: 800, color: '#c9d1d9', name: { pl: 'Srebro', en: 'Silver' } },
-  { id: 'gold', min: 2000, color: '#e6c85c', name: { pl: 'Złoto', en: 'Gold' } },
-  { id: 'platinum', min: 4000, color: '#8fd6ff', name: { pl: 'Platyna', en: 'Platinum' } },
-  { id: 'diamond', min: 7000, color: '#a9b6ff', name: { pl: 'Diament', en: 'Diamond' } },
-  { id: 'master', min: 11_000, color: '#d4ff3f', name: { pl: 'Mistrz', en: 'Master' } },
+  { id: 'bronze', min: 0, color: '#a98264', name: { pl: 'Brąz', en: 'Bronze' } },
+  { id: 'silver', min: 800, color: '#aab2bc', name: { pl: 'Srebro', en: 'Silver' } },
+  { id: 'gold', min: 2000, color: '#c0a878', name: { pl: 'Złoto', en: 'Gold' } },
+  { id: 'platinum', min: 4000, color: '#93a7b8', name: { pl: 'Platyna', en: 'Platinum' } },
+  { id: 'diamond', min: 7000, color: '#9aa6c0', name: { pl: 'Diament', en: 'Diamond' } },
+  { id: 'master', min: 11_000, color: '#c0a878', name: { pl: 'Mistrz', en: 'Master' } },
 ];
 
 export interface DivisionProgress {

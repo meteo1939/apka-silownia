@@ -173,10 +173,10 @@ export const getAchievementTitle = (
 
 export const achievementRarityColor = (rarity: ItemRarity): string => {
   switch (rarity) {
-    case 'Legendary': return '#d4ff3f';
-    case 'Epic': return '#e6e6e6';
-    case 'Rare': return '#9fd4ff';
-    default: return '#8a8a8a';
+    case 'Legendary': return '#c0a878';
+    case 'Epic': return '#c2c7ce';
+    case 'Rare': return '#8b9bab';
+    default: return '#6f767e';
   }
 };
 
