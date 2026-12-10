@@ -216,6 +216,7 @@ export const Arena = () => {
   const [error, setError] = useState<string | null>(null);
   const [replayMode, setReplayMode] = useState(false);
   const [showLog, setShowLog] = useState(true);
+  const [autoMode, setAutoMode] = useState(false);
   const [fightRequestKey, setFightRequestKey] = useState<string | null>(null);
   const finishedBattleRef = useRef<string | null>(null);
 
@@ -275,6 +276,36 @@ export const Arena = () => {
   }, [battle, cursor, speed, reduceMotion]);
 
   useEffect(() => {
+    if (!autoMode || !battle || replayMode) return;
+    if (battle.status !== 'active') {
+      setAutoMode(false);
+      return;
+    }
+    if (busy || cursor < battle.events.length) return;
+
+    const timer = window.setTimeout(() => {
+      const action: ArenaAction = battle.playerEnergy >= 35 && battle.enemyHp > battle.playerHp * 0.35
+        ? 'heavy'
+        : battle.playerHp < battle.playerMaxHp * 0.35 && battle.playerEnergy >= 20
+          ? 'block'
+          : battle.playerEnergy < 20
+            ? 'focus'
+            : 'strike';
+
+      setBusy(true);
+      void arenaBattleAction(battle.id, action)
+        .then(next => setBattle(next))
+        .catch(err => {
+          setAutoMode(false);
+          toast({ text: errorMessage(err, lang), tone: 'error' });
+        })
+        .finally(() => setBusy(false));
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [autoMode, battle, busy, cursor, lang, replayMode, toast]);
+
+  useEffect(() => {
     if (!battle || !user) return;
     if (battle.status === 'active') return;
     if (cursor < battle.events.length) return;
@@ -308,6 +339,7 @@ export const Arena = () => {
       setFightRequestKey(null);
       setSelected(null);
       setReplayMode(false);
+      setAutoMode(false);
       setTab('lobby');
       updateBattle(next, true);
     } catch (err) {
@@ -320,6 +352,7 @@ export const Arena = () => {
   const handleAction = async (action: ArenaAction) => {
     if (!battle || busy || replayMode) return;
     if (cursor < battle.events.length) return;
+    setAutoMode(false);
     setBusy(true);
     try {
       const next = await arenaBattleAction(battle.id, action);
@@ -331,13 +364,14 @@ export const Arena = () => {
     }
   };
 
-  const handleAuto = async () => {
+  const handleSkipBattle = async () => {
     if (!battle || busy || replayMode) return;
+    setAutoMode(false);
     setBusy(true);
     try {
       const next = await arenaAutoResolve(battle.id);
-      if (speed === 1) setSpeed(2);
-      updateBattle(next);
+      setBattle(next);
+      setCursor(next.events.length);
     } catch (err) {
       toast({ text: errorMessage(err, lang), tone: 'error' });
     } finally {
@@ -345,9 +379,15 @@ export const Arena = () => {
     }
   };
 
+  const toggleAuto = () => {
+    if (!battle || battle.status !== 'active' || replayMode) return;
+    setAutoMode(current => !current);
+  };
+
   const handleSurrender = async () => {
     if (!battle || busy || replayMode) return;
     if (!window.confirm(t('arena.confirmSurrender'))) return;
+    setAutoMode(false);
     setBusy(true);
     try {
       const next = await arenaSurrender(battle.id);
@@ -363,6 +403,7 @@ export const Arena = () => {
     setBattle(null);
     setCursor(0);
     setReplayMode(false);
+    setAutoMode(false);
     setTab('lobby');
     void refreshAll();
     void loadScout();
@@ -374,6 +415,7 @@ export const Arena = () => {
     try {
       const next = await rematchArena(battleId);
       setReplayMode(false);
+      setAutoMode(false);
       updateBattle(next, true);
     } catch (err) {
       toast({ text: errorMessage(err, lang), tone: 'error' });
@@ -388,6 +430,7 @@ export const Arena = () => {
     try {
       const next = await fetchArenaBattle(battleId);
       setReplayMode(true);
+      setAutoMode(false);
       updateBattle(next, true);
     } catch (err) {
       toast({ text: errorMessage(err, lang), tone: 'error' });
@@ -860,9 +903,16 @@ export const Arena = () => {
           <span className="arena-speed-label"><Gauge size={14} /> {t('arena.speed')}</span>
           <button className={`seg-btn${speed === 1 ? ' is-active' : ''}`} onClick={() => setSpeed(1)} aria-pressed={speed === 1}>{t('arena.speed1')}</button>
           <button className={`seg-btn${speed === 2 ? ' is-active' : ''}`} onClick={() => setSpeed(2)} aria-pressed={speed === 2}>{t('arena.speed2')}</button>
-          <button className="seg-btn" onClick={() => setCursor(battle.events.length)}>{t('arena.skip')}</button>
-          <button className="seg-btn" disabled={!battle || battle.status !== 'active' || busy || replayMode} onClick={() => void handleAuto()}>
-            <FastForward size={13} /> {t('arena.auto')}
+          <button className="seg-btn" onClick={() => void handleSkipBattle()} disabled={busy || replayMode}>
+            {t('arena.skip')}
+          </button>
+          <button
+            className={`seg-btn${autoMode ? ' is-active' : ''}`}
+            disabled={!battle || battle.status !== 'active' || replayMode}
+            onClick={toggleAuto}
+            aria-pressed={autoMode}
+          >
+            <FastForward size={13} /> {autoMode ? t('arena.autoStop') : t('arena.auto')}
           </button>
           <button className="seg-btn" onClick={toggleReduceMotion} aria-pressed={reduceMotion}>
             <Accessibility size={13} /> {reduceMotion ? t('arena.reduceMotionOn') : t('arena.reduceMotion')}
@@ -887,8 +937,11 @@ export const Arena = () => {
                   <span>{formatArenaEvent(event, battle, lang)}</span>
                 </div>
               ))}
-              {battle.status === 'active' && battleDone && (
+              {battle.status === 'active' && battleDone && !autoMode && (
                 <div className="arena-log-hint">{t('arena.waiting')}</div>
+              )}
+              {battle.status === 'active' && autoMode && (
+                <div className="arena-log-hint">{t('arena.autoOn')}</div>
               )}
             </div>
           )}
