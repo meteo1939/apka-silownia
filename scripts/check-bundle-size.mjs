@@ -31,7 +31,7 @@ const largestJs = sizes
 
 const limits = {
   assetsGzip: 330 * 1024,
-  css: 200 * 1024,
+  css: 210 * 1024,
   largestJs: 380 * 1024,
 };
 

@@ -102,6 +102,27 @@ const questLabel = (key: ArenaQuest['key'], lang: string) => {
   return labels[key]?.[lang === 'pl' ? 0 : 1] ?? key;
 };
 
+type FighterFx = 'idle' | 'attack' | 'hit' | 'dodge' | 'block' | 'guard' | 'focus' | 'win' | 'lose';
+
+const fighterFx = (event: ArenaBattleEvent | undefined, side: 'player' | 'enemy', battle: ArenaBattle): FighterFx => {
+  if (!event || event.action === 'start') return 'idle';
+  if (event.action === 'finish') {
+    if (battle.status === 'won') return side === 'player' ? 'win' : 'lose';
+    if (battle.status === 'lost') return side === 'player' ? 'lose' : 'win';
+    return 'idle';
+  }
+  if (event.actor === side) {
+    if (event.action === 'block') return 'guard';
+    if (event.action === 'focus') return 'focus';
+    return 'attack';
+  }
+  if (event.actor === 'system') return 'idle';
+  if (event.outcome === 'dodge') return 'dodge';
+  if (event.outcome === 'block') return 'block';
+  if (event.outcome === 'hit' || event.outcome === 'crit') return 'hit';
+  return 'idle';
+};
+
 const formatArenaEvent = (event: ArenaBattleEvent, battle: ArenaBattle, lang: string) => {
   const actor = event.actor === 'player'
     ? battle.player.name
@@ -796,6 +817,9 @@ export const Arena = () => {
   const renderBattle = () => {
     if (!battle) return null;
     const enemyName = opponentName(battle.opponent, lang);
+    const playerFx = fighterFx(lastEvent, 'player', battle);
+    const enemyFx = fighterFx(lastEvent, 'enemy', battle);
+    const hitFx = lastEvent?.outcome === 'hit' || lastEvent?.outcome === 'crit';
     return (
       <div className="arena-battle-stack">
         <div className={`arena-stage is-${profile.division}`}>
@@ -804,7 +828,24 @@ export const Arena = () => {
             <span>{battle.isBoss ? copy(lang, 'Pojedynek z bossem', 'Boss fight') : copy(lang, 'Pojedynek', 'Duel')}</span>
           </div>
 
-          <div className="arena-fighter">
+          {lastEvent && lastEvent.turn > 0 && (
+            <div key={`turn-${cursor}`} className="arena-turn-flash">
+              {t('arena.turn')} {lastEvent.turn}
+            </div>
+          )}
+
+          {lastEvent && hitFx && (
+            <div
+              key={`slash-${cursor}`}
+              className={`arena-slash${lastEvent.outcome === 'crit' ? ' is-crit' : ''}${lastEvent.actor === 'player' ? ' is-right' : ' is-left'}`}
+            />
+          )}
+
+          {lastEvent && (lastEvent.outcome === 'block' || lastEvent.outcome === 'dodge') && (
+            <div key={`impact-${cursor}`} className={`arena-impact-ring is-${lastEvent.outcome}`} />
+          )}
+
+          <div className={`arena-fighter is-player fx-${playerFx}`} key={`${battle.id}-${cursor}-player`}>
             <div
               className="arena-portrait is-player"
               style={{
@@ -828,7 +869,7 @@ export const Arena = () => {
             <span className="arena-vs-round">{t('arena.turn')} {battle.turn}</span>
           </div>
 
-          <div className="arena-fighter">
+          <div className={`arena-fighter is-enemy fx-${enemyFx}`} key={`${battle.id}-${cursor}-enemy`}>
             <div className={`arena-portrait ${battle.isBoss ? 'is-boss' : 'is-enemy'}`}>
               {battle.isBoss ? <Skull size={30} color="var(--danger)" /> : <Swords size={30} color="var(--danger)" />}
               <div className="arena-fighter-tag">{battle.isBoss ? 'BOSS' : copy(lang, 'RYWAL', 'RIVAL')}</div>
@@ -844,7 +885,7 @@ export const Arena = () => {
           {lastEvent && lastEvent.damage > 0 && (
             <div
               key={`${battle.id}-${cursor}-${lastEvent.damage}`}
-              className={`arena-hit-float ${lastEvent.actor === 'player' ? 'is-on-enemy' : 'is-on-player'}`}
+              className={`arena-hit-float${lastEvent.outcome === 'crit' ? ' is-crit' : ''} ${lastEvent.actor === 'player' ? 'is-on-enemy' : 'is-on-player'}`}
             >
               -{lastEvent.damage}
             </div>

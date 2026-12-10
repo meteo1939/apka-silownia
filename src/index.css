@@ -14379,3 +14379,264 @@ body {
     width: 100%;
   }
 }
+
+/* ——— Arena fighter motion and hit effects ——— */
+.arena-fighter {
+  transform-origin: 50% 80%;
+  will-change: transform, filter;
+}
+
+.arena-fighter.is-player.fx-attack {
+  animation: arena-lunge-right 420ms var(--ease-out);
+}
+
+.arena-fighter.is-enemy.fx-attack {
+  animation: arena-lunge-left 420ms var(--ease-out);
+}
+
+.arena-fighter.fx-hit {
+  animation: arena-fighter-hit 420ms ease-out;
+}
+
+.arena-fighter.fx-dodge {
+  animation: arena-fighter-dodge 460ms var(--ease-out);
+}
+
+.arena-fighter.fx-block {
+  animation: arena-fighter-block 460ms var(--ease-out);
+}
+
+.arena-fighter.fx-guard {
+  animation: arena-fighter-guard 520ms var(--ease-out);
+}
+
+.arena-fighter.fx-focus {
+  animation: arena-fighter-focus 720ms var(--ease-in-out);
+}
+
+.arena-fighter.fx-win {
+  animation: arena-fighter-win 700ms var(--ease-out);
+}
+
+.arena-fighter.fx-lose {
+  animation: arena-fighter-lose 650ms ease-in forwards;
+}
+
+.arena-fighter.fx-attack .arena-portrait {
+  filter: drop-shadow(0 0 18px rgba(154, 163, 173, 0.28));
+}
+
+.arena-fighter.fx-focus .arena-portrait {
+  filter: drop-shadow(0 0 20px rgba(131, 152, 179, 0.5));
+}
+
+.arena-fighter.fx-win .arena-portrait {
+  filter: drop-shadow(0 0 24px rgba(154, 163, 173, 0.42));
+}
+
+@keyframes arena-lunge-right {
+  0% { transform: translateX(0) scale(1); }
+  30% { transform: translateX(34px) translateY(-4px) scale(1.06); }
+  55% { transform: translateX(18px) scale(1.02); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes arena-lunge-left {
+  0% { transform: translateX(0) scale(1); }
+  30% { transform: translateX(-34px) translateY(-4px) scale(1.06); }
+  55% { transform: translateX(-18px) scale(1.02); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes arena-fighter-hit {
+  0% { transform: translateX(0); filter: brightness(1); }
+  15% { transform: translateX(-9px) rotate(-2deg); filter: brightness(1.8); }
+  30% { transform: translateX(8px) rotate(2deg); }
+  48% { transform: translateX(-5px); }
+  65% { transform: translateX(4px); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+
+@keyframes arena-fighter-dodge {
+  0% { transform: translateX(0) scale(1); opacity: 1; }
+  35% { transform: translateX(-22px) scale(0.94); opacity: 0.45; }
+  70% { transform: translateX(10px) scale(1.02); opacity: 0.8; }
+  100% { transform: translateX(0) scale(1); opacity: 1; }
+}
+
+@keyframes arena-fighter-block {
+  0% { transform: scale(1); filter: brightness(1); }
+  25% { transform: scale(1.1); filter: brightness(1.7); }
+  55% { transform: scale(1.04); filter: brightness(1.25); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes arena-fighter-guard {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.08) translateY(2px); }
+  65% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes arena-fighter-focus {
+  0% { transform: scale(1); filter: brightness(1); }
+  40% { transform: scale(1.05) translateY(-3px); filter: brightness(1.45); }
+  70% { transform: scale(1.02) translateY(-1px); filter: brightness(1.2); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes arena-fighter-win {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-12px) scale(1.1); }
+  65% { transform: translateY(-4px) scale(1.04); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes arena-fighter-lose {
+  0% { transform: translateY(0) rotate(0); opacity: 1; }
+  100% { transform: translateY(14px) rotate(-8deg); opacity: 0.45; }
+}
+
+.arena-slash {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  z-index: 30;
+  width: 150px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.arena-slash.is-left {
+  background: linear-gradient(90deg, transparent, var(--danger), transparent);
+  animation: arena-slash-left 340ms ease-out forwards;
+}
+
+.arena-slash.is-right {
+  animation: arena-slash-right 340ms ease-out forwards;
+}
+
+.arena-slash.is-crit {
+  height: 7px;
+  width: 210px;
+  box-shadow: 0 0 22px rgba(154, 163, 173, 0.6);
+}
+
+@keyframes arena-slash-right {
+  0% { transform: translate(-50%, -50%) rotate(42deg) scaleX(0.15); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(42deg) scaleX(1.2); opacity: 0; }
+}
+
+@keyframes arena-slash-left {
+  0% { transform: translate(-50%, -50%) rotate(-42deg) scaleX(0.15); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(-42deg) scaleX(1.2); opacity: 0; }
+}
+
+.arena-impact-ring {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  z-index: 29;
+  width: 86px;
+  height: 86px;
+  border: 2px solid var(--text-2);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: arena-impact-ring 420ms ease-out forwards;
+}
+
+.arena-impact-ring.is-block {
+  border-color: var(--accent);
+  border-width: 4px;
+}
+
+.arena-impact-ring.is-dodge {
+  border-color: var(--muted);
+  border-style: dashed;
+}
+
+@keyframes arena-impact-ring {
+  0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
+}
+
+.arena-turn-flash {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  z-index: 25;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(11, 12, 14, 0.72);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: arena-turn-flash 520ms var(--ease-out) forwards;
+}
+
+@keyframes arena-turn-flash {
+  0% { opacity: 0; transform: translate(-50%, 5px); }
+  25% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -4px); }
+}
+
+.arena-hit-float.is-crit {
+  color: var(--accent);
+  font-size: 30px;
+  text-shadow: 0 0 20px rgba(154, 163, 173, 0.45);
+}
+
+.arena-bar-fill.hp {
+  transition: width 360ms var(--ease-out);
+}
+
+@media (max-width: 720px) {
+  .arena-fighter.is-player.fx-attack {
+    animation-name: arena-lunge-right-mobile;
+  }
+
+  .arena-fighter.is-enemy.fx-attack {
+    animation-name: arena-lunge-left-mobile;
+  }
+
+  @keyframes arena-lunge-right-mobile {
+    0% { transform: translateX(0) scale(1); }
+    30% { transform: translateX(18px) translateY(-3px) scale(1.05); }
+    100% { transform: translateX(0) scale(1); }
+  }
+
+  @keyframes arena-lunge-left-mobile {
+    0% { transform: translateX(0) scale(1); }
+    30% { transform: translateX(-18px) translateY(-3px) scale(1.05); }
+    100% { transform: translateX(0) scale(1); }
+  }
+
+  .arena-slash {
+    width: 105px;
+  }
+
+  .arena-slash.is-crit {
+    width: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-fighter,
+  .arena-fighter *,
+  .arena-slash,
+  .arena-impact-ring,
+  .arena-turn-flash {
+    animation: none !important;
+  }
+}
