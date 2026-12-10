@@ -161,6 +161,7 @@ supabase/migrations/20261211121000_guilds.sql
 supabase/migrations/20261211122000_economy.sql
 supabase/migrations/20261211123000_arena_friends.sql
 supabase/migrations/20261211124000_profiles_owner_only.sql
+supabase/migrations/20261211125000_security_hardening_catalogs.sql
 ```
 
 Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych, serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania), prawdziwy ranking i feed znajomych, gildie, ekonomię serwerową oraz walki ze znajomymi na snapshotach. Ostatnia migracja przywraca odczyt profilu wyłącznie właścicielowi — ranking, wyszukiwarka i feed korzystają z RPC `SECURITY DEFINER`. Migracje nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
