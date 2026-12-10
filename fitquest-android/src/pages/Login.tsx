@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { Dumbbell, User, Ruler, Weight, Mail, Lock, ShieldCheck, Flame, Swords } from 'lucide-react';
 import { useTranslation } from '../lib/translations';
+import { LegalLinks } from '../components/LegalLinks';
 
 export const AuthBrand = () => {
   const { t } = useTranslation();
@@ -44,6 +46,7 @@ export const Login = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
+  const [resetSentTo, setResetSentTo] = useState('');
   const [resetError, setResetError] = useState('');
 
   const login = useAuthStore(state => state.login);
@@ -52,6 +55,7 @@ export const Login = () => {
 
   const handleForgotPassword = async () => {
     setResetMessage('');
+    setResetSentTo('');
     setResetError('');
     if (!email.trim()) {
       setResetError(t('login.resetNeedsEmail'));
@@ -62,6 +66,7 @@ export const Login = () => {
     setIsSubmitting(false);
     if (res.success) {
       setResetMessage(t('login.resetSent'));
+      setResetSentTo(email.trim());
     } else {
       setResetError(res.error || t('login.resetError'));
     }
@@ -118,10 +123,8 @@ export const Login = () => {
 
             <p className="auth-email-chip">{email}</p>
 
-            <p
-              className="auth-success-note"
-              dangerouslySetInnerHTML={{ __html: t('login.successNotice') }}
-            />
+            <p className="auth-success-note">{t('login.successNotice')}</p>
+            <p className="auth-success-note auth-success-spam">{t('login.successNoticeSpam')}</p>
 
             <button
               onClick={() => { setEmailSent(false); setIsLogin(true); }}
@@ -131,6 +134,8 @@ export const Login = () => {
               {t('login.successBack')}
             </button>
           </div>
+
+          <LegalLinks />
         </div>
       </div>
     );
@@ -164,7 +169,12 @@ export const Login = () => {
           )}
           {resetMessage && (
               <div className="auth-info" role="status">
-                 {resetMessage}
+                 <span>{resetMessage}</span>
+                 {resetSentTo && (
+                   <span className="auth-reset-hint">
+                     {t('login.resetSentHint').replace('{email}', resetSentTo)}
+                   </span>
+                 )}
               </div>
           )}
 
@@ -239,6 +249,11 @@ export const Login = () => {
                        {t('login.termsText')} <span>*</span>
                     </label>
                  </div>
+                 <div className="auth-terms-links">
+                   <Link to="/terms">{t('legal.termsLink')}</Link>
+                   <span aria-hidden="true">·</span>
+                   <Link to="/privacy">{t('legal.privacyLink')}</Link>
+                 </div>
               </>
             )}
 
@@ -247,6 +262,8 @@ export const Login = () => {
             </button>
           </form>
         </div>
+
+        <LegalLinks />
       </div>
     </div>
   );

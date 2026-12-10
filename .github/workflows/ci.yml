@@ -82,6 +82,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Sync web source into Android project
+        run: node scripts/sync-android.mjs
+
       - name: Build web assets and sync Capacitor
         working-directory: fitquest-android
         run: |

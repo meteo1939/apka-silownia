@@ -19,6 +19,50 @@ import {
   type OnboardingData,
   type WorkoutLog,
 } from '../lib/workoutStorage';
+import {
+  createDefaultGamification,
+  normalizeGamification,
+  withQuestClaim,
+  withSeasonClaim,
+  withShieldBought,
+  withShieldSpent,
+  weekStartKey,
+} from '../lib/gamification/gamification';
+import type { GamificationState } from '../lib/gamification/types';
+import {
+  WEEKLY_CHEST_ID,
+  getTrainedMuscles,
+  getWeekLogs,
+  getWeekQuestStatus,
+  isWeeklyChestReady,
+} from '../lib/gamification/quests';
+import { getSeasonReward, getSeasonState } from '../lib/gamification/season';
+import { DAILY_SHIELD_PRICE, getDailyClaim, nextDailyState } from '../lib/gamification/daily';
+import {
+  buildAchievementContext,
+  evaluateAchievements,
+  getAchievement,
+} from '../lib/gamification/achievements';
+import {
+  CHALLENGE_COINS_REWARD,
+  CHALLENGE_XP_REWARD,
+  getChallengeProgress,
+} from '../lib/gamification/challenges';
+import {
+  enqueueMealAdd,
+  enqueueMealRemove,
+  getPendingMealOps,
+  removeQueuedAdd,
+  removeQueuedOp,
+} from '../lib/mealQueue';
+import {
+  claimDuel as claimDuelRpc,
+  fetchDuels,
+  respondDuel as respondDuelRpc,
+  sendDuel as sendDuelRpc,
+  type Duel,
+} from '../lib/duels';
+import { claimDailyReward, claimSeasonReward } from '../lib/rewards';
 
 export interface MuscleStat {
   level: number;
@@ -140,6 +184,8 @@ export interface UserProfile {
   lastArenaReset: string;
   theme?: string;
   language?: string;
+  aiEnabled?: boolean;
+  aiConsentAt?: string | null;
 }
 
 interface AuthState {
@@ -151,6 +197,9 @@ interface AuthState {
   onboarding: OnboardingData | null;
   bodyWeightLog: BodyWeightEntry[];
   dashboardLayout: DashboardLayout;
+  gamification: GamificationState;
+  duels: Duel[];
+  duelsLoading: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   register: (email: string, pass: string, username: string, height: number, weight: number) => Promise<{ success: boolean; error?: string }>;
   requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>;
@@ -171,8 +220,9 @@ interface AuthState {
   awardAchievement: (achievementId: string) => Promise<void>;
   logMeal: (name: string, calories: number, macros?: Macros) => Promise<void>;
   removeMeal: (id: string, calories: number) => Promise<void>;
-  addFriend: (username: string) => void;
-  removeFriend: (username: string) => void;
+  syncPendingMeals: () => Promise<void>;
+  addFriend: (username: string) => Promise<void>;
+  removeFriend: (username: string) => Promise<void>;
   lootItem: (item: Item) => Promise<void>;
   equipItem: (itemId: string, slot: 'weapon' | 'armor' | 'accessory') => Promise<void>;
   unequipItem: (slot: 'weapon' | 'armor' | 'accessory') => Promise<void>;
@@ -180,9 +230,36 @@ interface AuthState {
   addCoins: (amount: number) => Promise<void>;
   deductCoins: (amount: number) => Promise<boolean>;
   useArenaFight: () => Promise<boolean>;
+  saveGamification: (next: GamificationState) => Promise<void>;
+  claimQuest: (questId: string) => Promise<{ xp: number; coins: number } | null>;
+  claimWeeklyChest: () => Promise<Item | null>;
+  claimSeasonRewards: () => Promise<{ coins: number; items: Item[]; levels: number[] } | null>;
+  claimDailyBonus: () => Promise<{ day: number; coins: number; xp: number; shield: number; item: Item | null } | null>;
+  buyStreakShield: () => Promise<boolean>;
+  createChallenge: (friend: string, target: number) => Promise<boolean>;
+  claimChallenge: () => Promise<{ coins: number; xp: number } | null>;
+  setPlayerTitle: (achievementId: string | null) => Promise<void>;
+  syncAchievements: () => Promise<string[]>;
+  loadDuels: () => Promise<void>;
+  sendDuel: (friend: string, target: number) => Promise<{ ok: boolean; error?: string }>;
+  respondDuel: (duelId: string, accept: boolean) => Promise<{ ok: boolean; error?: string }>;
+  claimDuel: (duelId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const INITIAL_MUSCLES = ['Chest', 'Back', 'Legs', 'Arms', 'Core', 'Shoulders'];
+
+const pendingAchievements = new Set<string>();
+
+/**
+ * Serializuje operacje na złocie i EXP. Bez tego dwa równoległe odbiory
+ * nagród czytały ten sam stan i jedno z nich nadpisywało drugie.
+ */
+let economyQueue: Promise<unknown> = Promise.resolve();
+const enqueueEconomy = <T,>(task: () => Promise<T>): Promise<T> => {
+  const run = economyQueue.then(task, task);
+  economyQueue = run.then(() => undefined, () => undefined);
+  return run;
+};
 
 export const EXP_TO_NEXT_LEVEL = (level: number) => 100 * level;
 
@@ -190,16 +267,16 @@ export { calculateBMR };
 
 export const getPrestigeRank = (prestige: number = 0) => {
   const RANKS = [
-    { name: 'Osiłek', color: '#888888', min: 0 },
-    { name: 'Adept', color: '#888888', min: 200 },
-    { name: 'Wojownik', color: '#cccccc', min: 500 },
-    { name: 'Weteran', color: '#cccccc', min: 1000 },
-    { name: 'Brązowy Gladiator', color: '#e6eb52', min: 2000 },
-    { name: 'Srebrny Gwardzista', color: '#e6eb52', min: 3500 },
-    { name: 'Złoty Czempion', color: '#d4ff3f', min: 5500 },
-    { name: 'Diamentowy Tytan', color: '#d4ff3f', min: 8000 },
-    { name: 'Mistrz Areny', color: '#d4ff3f', min: 12000 },
-    { name: 'Żywa Legenda', color: '#d4ff3f', min: 18000 },
+    { name: 'Osiłek', color: '#7f8790', min: 0 },
+    { name: 'Adept', color: '#7f8790', min: 200 },
+    { name: 'Wojownik', color: '#aab2bc', min: 500 },
+    { name: 'Weteran', color: '#aab2bc', min: 1000 },
+    { name: 'Brązowy Gladiator', color: '#b0b7bf', min: 2000 },
+    { name: 'Srebrny Gwardzista', color: '#b0b7bf', min: 3500 },
+    { name: 'Złoty Czempion', color: '#c0a878', min: 5500 },
+    { name: 'Diamentowy Tytan', color: '#c0a878', min: 8000 },
+    { name: 'Mistrz Areny', color: '#c0a878', min: 12000 },
+    { name: 'Żywa Legenda', color: '#c0a878', min: 18000 },
   ];
 
   for (let i = RANKS.length - 1; i >= 0; i--) {
@@ -220,6 +297,7 @@ interface ProfileRow {
   consumed_calories: number;
   last_login_date: string | null;
   hero_icon: string | null;
+  hero_color: string | null;
   coins: number;
   prestige: number;
   arena_fights_left: number;
@@ -227,6 +305,8 @@ interface ProfileRow {
   friends: string[] | null;
   theme: string | null;
   language: string | null;
+  ai_enabled?: boolean | null;
+  ai_consent_at?: string | null;
 }
 
 type ProfileUpdateRow = Partial<Omit<ProfileRow, 'id'>> & { updated_at?: string };
@@ -290,6 +370,7 @@ const mapProfileFromDB = (
   consumedCalories: profile.consumed_calories,
   lastLoginDate: profile.last_login_date,
   heroIcon: profile.hero_icon || undefined,
+  heroColor: profile.hero_color || undefined,
   coins: profile.coins,
   prestige: profile.prestige,
   arenaFightsLeft: profile.arena_fights_left,
@@ -316,6 +397,8 @@ const mapProfileFromDB = (
   })),
   theme: profile.theme || 'dark',
   language: profile.language || 'pl',
+  aiEnabled: profile.ai_enabled ?? false,
+  aiConsentAt: profile.ai_consent_at ?? null,
 });
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
@@ -327,6 +410,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   onboarding: null,
   bodyWeightLog: [],
   dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
+  gamification: createDefaultGamification(),
+  duels: [],
+  duelsLoading: false,
 
   initSession: async () => {
     try {
@@ -382,8 +468,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       const equippedRow = equippedRes.data as EquippedItemsRow | null;
       const mealRows = (mealsRes.data ?? []) as MealRow[];
 
-      // Map inventory items
-      const inventoryItems: Item[] = inventoryRows.map(row => ({
+      // Map inventory items. Equipped rows stay in the DB, but the backpack
+      // should only show items that are not currently worn.
+      const allInventoryItems: Item[] = inventoryRows.map(row => ({
         id: row.id,
         name: row.name,
         type: row.type,
@@ -406,16 +493,45 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         armor: mapItem(equippedArmor),
         accessory: mapItem(equippedAccessory),
       };
+      const equippedIds = new Set(
+        [equippedRow?.weapon_id, equippedRow?.armor_id, equippedRow?.accessory_id]
+          .filter((id): id is string => Boolean(id))
+      );
+      const inventoryItems = allInventoryItems.filter(item => !equippedIds.has(item.id));
 
-      const achievements = achievementRows.map(a => a.achievement_id);
-      const meals = mealRows;
+      const achievements = Array.from(new Set(achievementRows.map(a => a.achievement_id)));
+      const pendingMealOps = getPendingMealOps(userId);
+      const pendingRemovals = new Set(
+        pendingMealOps
+          .filter((op): op is Extract<typeof op, { type: 'remove' }> => op.type === 'remove')
+          .map(op => op.remoteId)
+      );
+      const localMeals: MealRow[] = pendingMealOps
+        .filter((op): op is Extract<typeof op, { type: 'add' }> => op.type === 'add' && op.date === today)
+        .map(op => ({
+          id: op.localId,
+          user_id: userId,
+          name: op.name,
+          calories: op.calories,
+          protein: op.macros.protein,
+          carbs: op.macros.carbs,
+          fat: op.macros.fat,
+          logged_date: op.date,
+        }))
+        .filter(meal => !mealRows.some(row => (
+          row.name === meal.name && Number(row.calories) === Number(meal.calories)
+        )));
+      const meals = [
+        ...mealRows.filter(meal => !pendingRemovals.has(meal.id)),
+        ...localMeals,
+      ];
 
       // `consumed_calories` is a cache of today's meals. Recompute it on load so
       // the daily counter resets after midnight even if the profile row still
       // holds yesterday's total. If the meals query failed, keep the stored value.
-      const todayCalories = mealsRes.error
+      const todayCalories = mealsRes.error && localMeals.length === 0
         ? (profileRow.consumed_calories || 0)
-        : mealRows.reduce((sum, meal) => sum + (Number(meal.calories) || 0), 0);
+        : meals.reduce((sum, meal) => sum + (Number(meal.calories) || 0), 0);
 
       if (!mealsRes.error && todayCalories !== profileRow.consumed_calories) {
         void supabase
@@ -444,8 +560,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         onboarding: meta.onboarding,
         bodyWeightLog,
         dashboardLayout: meta.dashboardLayout,
+        gamification: normalizeGamification(meta.gamification),
       });
       void get().loadWorkoutHistory(userId);
+      void get().syncPendingMeals();
+      void get().loadDuels();
     } catch {
       set({ isLoading: false });
     }
@@ -705,6 +824,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       onboarding: null,
       bodyWeightLog: [],
       dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
+      gamification: createDefaultGamification(),
+      duels: [],
+      duelsLoading: false,
     });
   },
 
@@ -717,6 +839,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (updates.height !== undefined) dbUpdates.height = updates.height;
     if (updates.weight !== undefined) dbUpdates.weight = updates.weight;
     if (updates.heroIcon !== undefined) dbUpdates.hero_icon = updates.heroIcon;
+    if (updates.heroColor !== undefined) dbUpdates.hero_color = updates.heroColor;
     if (updates.level !== undefined) dbUpdates.level = updates.level;
     if (updates.totalExp !== undefined) dbUpdates.total_exp = updates.totalExp;
     if (updates.streak !== undefined) dbUpdates.streak = updates.streak;
@@ -729,6 +852,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (updates.friends !== undefined) dbUpdates.friends = updates.friends;
     if (updates.theme !== undefined) dbUpdates.theme = updates.theme;
     if (updates.language !== undefined) dbUpdates.language = updates.language;
+    if (updates.aiEnabled !== undefined) dbUpdates.ai_enabled = updates.aiEnabled;
+    if (updates.aiConsentAt !== undefined) dbUpdates.ai_consent_at = updates.aiConsentAt;
     dbUpdates.updated_at = new Date().toISOString();
 
     const { error: updateError } = await supabase.from('profiles').update(dbUpdates).eq('id', user.id);
@@ -752,15 +877,31 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (!user) return;
 
     const today = new Date().toISOString().split('T')[0];
-    if (user.lastLoginDate === today) return;
+    if (user.lastLoginDate === today) {
+      // Napraw starsze konta, w których seria zapisała się jako 0.
+      if ((user.streak || 0) === 0) await get().updateProfile({ streak: 1 });
+      return;
+    }
 
     const lastLogin = new Date(user.lastLoginDate || today);
     const currentDate = new Date(today);
     const diffDays = Math.round((currentDate.getTime() - lastLogin.getTime()) / (1000 * 60 * 60 * 24));
 
-    let newStreak = user.streak || 1;
-    if (diffDays === 1) newStreak += 1;
-    else if (diffDays > 1) newStreak = 0;
+    let newStreak = user.streak || 0;
+    if (!user.lastLoginDate) newStreak = 1;
+    else if (diffDays === 1) newStreak += 1;
+    else if (diffDays > 1) {
+      const { gamification } = get();
+      if (diffDays === 2 && gamification.daily.shields > 0) {
+        // Tarcza serii chroni jeden opuszczony dzień.
+        newStreak += 1;
+        const next = withShieldSpent(gamification);
+        set({ gamification: next });
+        void saveUserMeta(user.id, { gamification: next });
+      } else {
+        newStreak = 0;
+      }
+    }
 
     await get().updateProfile({
       streak: newStreak,
@@ -770,7 +911,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     });
   },
 
-  gainExp: async (muscles, amount) => {
+  gainExp: (muscles, amount) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
@@ -830,32 +971,79 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         muscleStats: updatedMuscleStats
       } : null
     }));
-  },
+  }),
 
   awardAchievement: async (achievementId) => {
     const { user } = get();
     if (!user) return;
-    if ((user.achievements || []).includes(achievementId)) return;
+    if ((get().user?.achievements || []).includes(achievementId)) return;
+    if (pendingAchievements.has(achievementId)) return;
 
-    const { error } = await supabase.from('achievements').insert({ user_id: user.id, achievement_id: achievementId });
-    if (error && error.code !== '23505') {
-      console.error('Nie udało się przyznać osiągnięcia:', error);
-      return;
+    pendingAchievements.add(achievementId);
+    try {
+      const { error } = await supabase.from('achievements').insert({ user_id: user.id, achievement_id: achievementId });
+      if (error && error.code !== '23505' && error.code !== '409') {
+        console.error('Nie udało się przyznać osiągnięcia:', error);
+        return;
+      }
+      set(state => {
+        if (!state.user) return state;
+        const current = state.user.achievements || [];
+        if (current.includes(achievementId)) return state;
+        return {
+          user: { ...state.user, achievements: [...current, achievementId] },
+        };
+      });
+
+      // Pierwszy zdobyty tytuł ustawiamy automatycznie, żeby był od razu widoczny.
+      const achievement = getAchievement(achievementId);
+      if (achievement?.title && !get().gamification.title) {
+        const next = { ...get().gamification, title: achievementId };
+        set({ gamification: next });
+        await saveUserMeta(user.id, { gamification: next });
+      }
+    } finally {
+      pendingAchievements.delete(achievementId);
     }
-    set(state => ({
-      user: state.user ? {
-        ...state.user,
-        achievements: [...(state.user.achievements || []), achievementId]
-      } : null
-    }));
   },
 
-  logMeal: async (name, calories, macros) => {
+  logMeal: (name, calories, macros) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
     const parsedMacros = macros ?? parseMacros(name);
     const today = new Date().toISOString().split('T')[0];
+
+    const addLocalMeal = () => {
+      const localId = `local_${crypto.randomUUID()}`;
+      enqueueMealAdd(user.id, {
+        localId,
+        name,
+        calories,
+        macros: parsedMacros,
+        date: today,
+      });
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          consumedCalories: (state.user.consumedCalories || 0) + calories,
+          meals: [...(state.user.meals || []), {
+            id: localId,
+            name,
+            calories,
+            protein: parsedMacros.protein,
+            carbs: parsedMacros.carbs,
+            fat: parsedMacros.fat,
+          }],
+        } : null,
+      }));
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addLocalMeal();
+      return;
+    }
+
     const baseRow = {
       user_id: user.id,
       name,
@@ -879,49 +1067,63 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       error = retry.error;
     }
 
-    if (error) {
-      console.error('Nie udało się zapisać posiłku:', error);
+    if (error || !data) {
+      console.warn('Posiłek zapisany lokalnie — synchronizacja później:', error);
+      addLocalMeal();
       return;
     }
 
-    if (data) {
-      const newMeal = {
-        id: data.id,
-        name,
-        calories,
-        protein: parsedMacros.protein,
-        carbs: parsedMacros.carbs,
-        fat: parsedMacros.fat,
-      };
-      await supabase.from('profiles').update({
-        consumed_calories: (user.consumedCalories || 0) + calories,
-        updated_at: new Date().toISOString()
-      }).eq('id', user.id);
+    const newMeal = {
+      id: data.id,
+      name,
+      calories,
+      protein: parsedMacros.protein,
+      carbs: parsedMacros.carbs,
+      fat: parsedMacros.fat,
+    };
+    await supabase.from('profiles').update({
+      consumed_calories: (user.consumedCalories || 0) + calories,
+      updated_at: new Date().toISOString()
+    }).eq('id', user.id);
 
-      set(state => ({
-        user: state.user ? {
-          ...state.user,
-          consumedCalories: (state.user.consumedCalories || 0) + calories,
-          meals: [...(state.user.meals || []), newMeal]
-        } : null
-      }));
-    }
-  },
+    set(state => ({
+      user: state.user ? {
+        ...state.user,
+        consumedCalories: (state.user.consumedCalories || 0) + calories,
+        meals: [...(state.user.meals || []), newMeal]
+      } : null
+    }));
+  }),
 
-  removeMeal: async (id, calories) => {
+  removeMeal: (id, calories) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
-    const { error: deleteError } = await supabase.from('meals').delete().eq('id', id);
-    if (deleteError) {
-      console.error('Nie udało się usunąć posiłku:', deleteError);
+    const today = new Date().toISOString().split('T')[0];
+    const isLocal = id.startsWith('local_');
+    const online = typeof navigator === 'undefined' || navigator.onLine;
+
+    if (isLocal) {
+      removeQueuedAdd(user.id, id);
+    } else if (!online) {
+      enqueueMealRemove(user.id, id, today);
+    } else {
+      const { error: deleteError } = await supabase.from('meals').delete().eq('id', id);
+      if (deleteError) {
+        console.warn('Nie udało się usunąć posiłku online — ponowna próba później:', deleteError);
+        enqueueMealRemove(user.id, id, today);
+      }
     }
-    const newCalories = Math.max(0, (user.consumedCalories || 0) - calories);
+
+    const remainingMeals = (user.meals || []).filter(meal => meal.id !== id);
+    const newCalories = remainingMeals.length > 0 || (user.meals || []).length > 0
+      ? remainingMeals.reduce((sum, meal) => sum + (meal.calories || 0), 0)
+      : Math.max(0, (user.consumedCalories || 0) - calories);
     const { error: profileError } = await supabase.from('profiles').update({
       consumed_calories: newCalories,
       updated_at: new Date().toISOString()
     }).eq('id', user.id);
-    if (profileError) {
+    if (profileError && online) {
       console.error('Nie udało się zaktualizować kalorii:', profileError);
     }
 
@@ -929,24 +1131,86 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       user: state.user ? {
         ...state.user,
         consumedCalories: newCalories,
-        meals: (state.user.meals || []).filter(m => m.id !== id)
+        meals: remainingMeals
       } : null
+    }));
+  }),
+
+  syncPendingMeals: () => enqueueEconomy(async () => {
+    const { user } = get();
+    if (!user) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const ops = getPendingMealOps(user.id);
+    if (ops.length === 0) return;
+
+    for (const op of ops) {
+      if (op.type === 'add') {
+        const row = {
+          user_id: user.id,
+          name: op.name,
+          calories: op.calories,
+          logged_date: op.date,
+          protein: op.macros.protein,
+          carbs: op.macros.carbs,
+          fat: op.macros.fat,
+        };
+        let { data, error } = await supabase.from('meals').insert(row).select().single();
+        if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+          const retry = await supabase.from('meals').insert({
+            user_id: user.id,
+            name: op.name,
+            calories: op.calories,
+            logged_date: op.date,
+          }).select().single();
+          data = retry.data;
+          error = retry.error;
+        }
+        if (!error && data) {
+          set(state => ({
+            user: state.user ? {
+              ...state.user,
+              meals: (state.user.meals || []).map(meal => (
+                meal.id === op.localId ? { ...meal, id: data.id } : meal
+              )),
+            } : null,
+          }));
+          removeQueuedOp(user.id, op);
+        }
+        continue;
+      }
+
+      const { error } = await supabase.from('meals').delete().eq('id', op.remoteId);
+      if (!error) removeQueuedOp(user.id, op);
+    }
+  }),
+
+  addFriend: async (username) => {
+    const { user } = get();
+    if (!user) return;
+    const trimmed = username.trim();
+    if (!trimmed) return;
+    const { data, error } = await supabase.rpc('add_friend_by_username', { p_username: trimmed });
+    if (error) return;
+    const friends = Array.isArray((data as { friends?: string[] } | null)?.friends)
+      ? (data as { friends: string[] }).friends
+      : Array.from(new Set([...(user.friends || []), trimmed]));
+    set(state => ({
+      user: state.user ? { ...state.user, friends } : null,
     }));
   },
 
-  addFriend: (username) => {
+  removeFriend: async (username) => {
     const { user } = get();
     if (!user) return;
-    const friends = user.friends || [];
-    if (friends.includes(username)) return;
-    get().updateProfile({ friends: [...friends, username] });
-  },
-
-  removeFriend: (username) => {
-    const { user } = get();
-    if (!user) return;
-    const friends = user.friends || [];
-    get().updateProfile({ friends: friends.filter(f => f !== username) });
+    const { data, error } = await supabase.rpc('remove_friend_by_username', { p_username: username });
+    if (error) return;
+    const friends = Array.isArray((data as { friends?: string[] } | null)?.friends)
+      ? (data as { friends: string[] }).friends
+      : (user.friends || []).filter(friend => friend !== username);
+    set(state => ({
+      user: state.user ? { ...state.user, friends } : null,
+    }));
   },
 
   lootItem: async (item: Item) => {
@@ -1035,29 +1299,50 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }));
   },
 
-  addPrestige: async (amount: number) => {
+  addPrestige: async (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
-    const newPrestige = (user.prestige || 0) + amount;
-    await get().updateProfile({ prestige: newPrestige });
-  },
+    const { data, error } = await supabase.rpc('economy_add_prestige', { p_amount: amount });
+    if (error) {
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          prestige: (state.user.prestige || 0) + amount,
+        } : null,
+      }));
+      return;
+    }
+    const prestige = Number((data as { prestige?: number } | null)?.prestige ?? (user.prestige || 0) + amount);
+    set(state => ({ user: state.user ? { ...state.user, prestige } : null }));
+  }),
 
-  addCoins: async (amount: number) => {
+  addCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
-    await get().updateProfile({ coins: (user.coins || 0) + amount });
-  },
+    const { data, error } = await supabase.rpc('economy_add_coins', { p_amount: amount });
+    if (error) {
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          coins: (state.user.coins || 0) + amount,
+        } : null,
+      }));
+      return;
+    }
+    const coins = Number((data as { coins?: number } | null)?.coins ?? (user.coins || 0) + amount);
+    set(state => ({ user: state.user ? { ...state.user, coins } : null }));
+  }),
 
-  deductCoins: async (amount: number) => {
+  deductCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return false;
-    const currentCoins = user.coins || 0;
-    if (currentCoins >= amount) {
-      await get().updateProfile({ coins: currentCoins - amount });
-      return true;
-    }
-    return false;
-  },
+    const { data, error } = await supabase.rpc('economy_spend_coins', { p_amount: amount });
+    if (error) return false;
+    const result = data as { ok?: boolean; coins?: number } | null;
+    const coins = Number(result?.coins ?? user.coins ?? 0);
+    set(state => ({ user: state.user ? { ...state.user, coins } : null }));
+    return result?.ok === true;
+  }),
 
   useArenaFight: async () => {
     const { user } = get();
@@ -1080,5 +1365,285 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return true;
     }
     return false;
+  },
+
+  saveGamification: async (next) => {
+    const { user } = get();
+    if (!user) return;
+    const normalized = normalizeGamification(next);
+    set({ gamification: normalized });
+    await saveUserMeta(user.id, { gamification: normalized });
+  },
+
+  claimQuest: async (questId) => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const statuses = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      workoutLogs,
+      gamification.quests.claimed,
+      user.streak
+    );
+    const status = statuses.find(entry => entry.quest.id === questId);
+    if (!status?.claimable) return null;
+
+    const next = withQuestClaim(gamification, questId);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    await get().addCoins(status.quest.coins);
+    const trained = getTrainedMuscles(getWeekLogs(workoutLogs, gamification.quests.weekStart));
+    await get().gainExp(trained.length ? trained : INITIAL_MUSCLES, status.quest.xp);
+
+    return { xp: status.quest.xp, coins: status.quest.coins };
+  },
+
+  claimWeeklyChest: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const statuses = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      workoutLogs,
+      gamification.quests.claimed,
+      user.streak
+    );
+    if (!isWeeklyChestReady(statuses, gamification.quests.claimed)) return null;
+
+    const item = generateRandomItem('Epic');
+    await get().lootItem(item);
+    const next = withQuestClaim(gamification, WEEKLY_CHEST_ID);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return item;
+  },
+
+  claimSeasonRewards: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const season = getSeasonState(workoutLogs, gamification.season);
+    const levels = season.claimable;
+    if (levels.length === 0) return null;
+
+    try {
+      let coins = 0;
+      const items: Item[] = [];
+      for (const level of levels) {
+        const remote = await claimSeasonReward(level);
+        if (!remote || remote.alreadyClaimed) continue;
+        coins += remote.coins;
+        if (remote.chest) {
+          const item = generateRandomItem(remote.chest);
+          await get().lootItem(item);
+          items.push(item);
+        }
+      }
+
+      const next = withSeasonClaim(gamification, levels);
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      await get().loadUserData(user.id);
+      return { coins, items, levels };
+    } catch {
+      // Offline or older project without the RPC: keep the local fallback.
+      let coins = 0;
+      const items: Item[] = [];
+      for (const level of levels) {
+        const reward = getSeasonReward(level);
+        coins += reward.coins;
+        if (reward.chest) {
+          const item = generateRandomItem(reward.chest);
+          await get().lootItem(item);
+          items.push(item);
+        }
+      }
+      if (coins > 0) await get().addCoins(coins);
+      const next = withSeasonClaim(gamification, levels);
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      return { coins, items, levels };
+    }
+  },
+
+  claimDailyBonus: async () => {
+    const { user, gamification } = get();
+    if (!user) return null;
+
+    try {
+      const remote = await claimDailyReward();
+      if (!remote || remote.alreadyClaimed) return null;
+      const today = new Date().toISOString().split('T')[0];
+      const item = remote.day === 7 ? generateRandomItem('Rare') : null;
+      if (item) await get().lootItem(item);
+
+      const next = {
+        ...gamification,
+        daily: {
+          lastClaimDate: today,
+          cycleDay: Math.max(0, Math.min(6, remote.day - 1)),
+          shields: Math.min(2, gamification.daily.shields + remote.shield),
+        },
+      };
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      await get().loadUserData(user.id);
+
+      return {
+        day: remote.day,
+        coins: remote.coins,
+        xp: remote.xp,
+        shield: remote.shield,
+        item,
+      };
+    } catch {
+      // Offline fallback uses the local calendar.
+      const reward = getDailyClaim(gamification.daily);
+      const nextDaily = nextDailyState(gamification.daily);
+      if (!reward || !nextDaily) return null;
+
+      const item = reward.chest ? generateRandomItem(reward.chest) : null;
+      if (item) await get().lootItem(item);
+
+      const next = { ...gamification, daily: nextDaily };
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+
+      if (reward.coins > 0) await get().addCoins(reward.coins);
+      if (reward.xp > 0) {
+        const muscle = INITIAL_MUSCLES[new Date().getDate() % INITIAL_MUSCLES.length];
+        await get().gainExp([muscle], reward.xp);
+      }
+
+      return {
+        day: reward.day,
+        coins: reward.coins,
+        xp: reward.xp,
+        shield: reward.shield,
+        item,
+      };
+    }
+  },
+
+  buyStreakShield: async () => {
+    const { user, gamification } = get();
+    if (!user) return false;
+    if (gamification.daily.shields >= 2) return false;
+
+    const paid = await get().deductCoins(DAILY_SHIELD_PRICE);
+    if (!paid) return false;
+
+    const next = withShieldBought(gamification);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return true;
+  },
+
+  createChallenge: async (friend, target) => {
+    const { user } = get();
+    if (!user) return false;
+    const trimmed = friend.trim();
+    if (!trimmed) return false;
+
+    const next: GamificationState = {
+      ...get().gamification,
+      challenge: {
+        weekStart: weekStartKey(),
+        friend: trimmed.slice(0, 40),
+        target: Math.min(7, Math.max(1, Math.round(target))),
+        claimed: false,
+      },
+    };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return true;
+  },
+
+  claimChallenge: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user || !gamification.challenge || gamification.challenge.claimed) return null;
+
+    const { challenge } = gamification;
+    const progress = getChallengeProgress(workoutLogs, challenge.weekStart);
+    if (progress < challenge.target) return null;
+
+    const next: GamificationState = {
+      ...gamification,
+      challenge: { ...challenge, claimed: true },
+    };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    await get().addCoins(CHALLENGE_COINS_REWARD);
+    const trained = getTrainedMuscles(getWeekLogs(workoutLogs, challenge.weekStart));
+    await get().gainExp(trained.length ? trained : INITIAL_MUSCLES, CHALLENGE_XP_REWARD);
+
+    return { coins: CHALLENGE_COINS_REWARD, xp: CHALLENGE_XP_REWARD };
+  },
+
+  setPlayerTitle: async (achievementId) => {
+    const { user, gamification } = get();
+    if (!user) return;
+
+    if (achievementId !== null) {
+      if (!(user.achievements || []).includes(achievementId)) return;
+      if (!getAchievement(achievementId)?.title) return;
+    }
+
+    const next = { ...gamification, title: achievementId };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+  },
+
+  syncAchievements: async () => {
+    const { user, workoutLogs, gamification } = get();
+    if (!user) return [];
+
+    const season = getSeasonState(workoutLogs, gamification.season);
+    const context = buildAchievementContext({
+      workoutLogs,
+      streak: user.streak,
+      seasonLevel: season.level,
+    });
+    const earned = evaluateAchievements(context, user.achievements || []);
+    for (const id of earned) {
+      await get().awardAchievement(id);
+    }
+    return earned;
+  },
+
+  loadDuels: async () => {
+    if (!get().user) return;
+    set({ duelsLoading: true });
+    try {
+      const duels = await fetchDuels();
+      set({ duels, duelsLoading: false });
+    } catch {
+      set({ duels: [], duelsLoading: false });
+    }
+  },
+
+  sendDuel: async (friend, target) => {
+    const result = await sendDuelRpc(friend, target);
+    if (result.error) return { ok: false, error: result.error };
+    await get().loadDuels();
+    return { ok: true };
+  },
+
+  respondDuel: async (duelId, accept) => {
+    const result = await respondDuelRpc(duelId, accept);
+    if (result.error) return { ok: false, error: result.error };
+    await get().loadDuels();
+    return { ok: true };
+  },
+
+  claimDuel: async (duelId) => {
+    const result = await claimDuelRpc(duelId);
+    if (result.error) return { ok: false, error: result.error };
+    const current = get().user;
+    if (current) await get().loadUserData(current.id);
+    else await get().loadDuels();
+    return { ok: true };
   }
 }));

@@ -1,952 +1,1314 @@
-import { useState, useRef, useEffect } from 'react';
-import { useAuthStore, getPrestigeRank, type Item, type MuscleStat } from '../store/useAuthStore';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Accessibility,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Coins,
+  Crown,
+  Eye,
+  FastForward,
+  Flame,
+  Gauge,
+  Heart,
+  History,
+  Lock,
+  Medal,
+  RefreshCw,
+  Search,
+  Shield,
+  ShoppingBag,
+  Skull,
+  Sparkles,
+  Swords,
+  Target,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import { Navigation } from '../components/Navigation';
+import { ArenaFriendBattle } from '../components/ArenaFriendBattle';
+import { ArenaMuscleStats } from '../components/ArenaMuscleStats';
 import { useToast } from '../components/toastContext';
+import {
+  ARENA_DIVISIONS,
+  getArenaDivisionById,
+  getArenaDivisionName,
+} from '../lib/gamification/arenaRanks';
+import {
+  arenaAutoResolve,
+  arenaBattleAction,
+  arenaSurrender,
+  buyArenaShopItem,
+  claimArenaQuest,
+  claimArenaSeason,
+  fetchArenaBattle,
+  fetchArenaHistory,
+  fetchArenaLeaderboard,
+  fetchArenaState,
+  rematchArena,
+  scoutArena,
+  setArenaTitle,
+  startArenaBattle,
+  type ArenaAction,
+  type ArenaBattle,
+  type ArenaBattleEvent,
+  type ArenaDivisionId,
+  type ArenaHistoryEntry,
+  type ArenaLeaderboardEntry,
+  type ArenaQuest,
+  type ArenaScoutResult,
+  type ArenaShopItem,
+  type ArenaSnapshot,
+  type ArenaState,
+} from '../lib/arena';
 import { useTranslation } from '../lib/translations';
-import { Swords, Heart, Search, Flame, Trophy, Cpu, Eye, Coins } from 'lucide-react';
+import { useAuthStore } from '../store/useAuthStore';
+import { getHeroColor } from '../lib/heroAppearance';
+import { HeroGlyph } from '../components/HeroGlyph';
 
-interface CombatStats {
-  name: string;
-  hp: number;
-  maxHp: number;
-  armor: number;
-  damage: number;
-  energy: number;
-  maxEnergy: number;
-  dodge: number;
-  crit: number;
-  totalLvl: number;
-  difficulty?: 'weaker' | 'balanced' | 'stronger';
-}
+const copy = (lang: string, pl: string, en: string) => (lang === 'pl' ? pl : en);
 
-type EquippedItems = {
-  weapon: Item | null;
-  armor: Item | null;
-  accessory: Item | null;
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+const opponentName = (opponent: ArenaSnapshot, lang: string) => (
+  lang === 'en' ? (opponent.nameEn || opponent.name) : (opponent.namePl || opponent.name)
+);
+
+const opponentTitle = (opponent: ArenaSnapshot, lang: string) => (
+  lang === 'en' ? (opponent.titleEn || '') : (opponent.titlePl || '')
+);
+
+const divisionName = (division: string, lang: string) => getArenaDivisionName(division, lang);
+
+const mainStatLabel = (stat: string, lang: string) => {
+  const labels: Record<string, [string, string]> = {
+    Chest: ['Klatka', 'Chest'],
+    Back: ['Plecy', 'Back'],
+    Legs: ['Nogi', 'Legs'],
+    Arms: ['Ramiona', 'Arms'],
+    Core: ['Brzuch', 'Core'],
+    Shoulders: ['Barki', 'Shoulders'],
+  };
+  return labels[stat]?.[lang === 'pl' ? 0 : 1] ?? stat;
 };
 
-const getEquippedBoost = (equipped: EquippedItems | null | undefined, stat: string) => {
-  if (!equipped) return 0;
-  let sum = 0;
-  ['weapon', 'armor', 'accessory'].forEach(slot => {
-    const item = equipped[slot as 'weapon'|'armor'|'accessory'];
-    if (item && item.statBoost.stat === stat) sum += item.statBoost.value;
-  });
-  return sum;
+const questLabel = (key: ArenaQuest['key'], lang: string) => {
+  const labels: Record<ArenaQuest['key'], [string, string]> = {
+    win3: ['Wygraj 3 walki', 'Win 3 fights'],
+    streak3: ['Osiągnij serię 3 zwycięstw', 'Reach a 3-win streak'],
+    play5: ['Rozegraj 5 walk', 'Play 5 fights'],
+    boss: ['Pokonaj bossa tygodnia', 'Defeat the weekly boss'],
+  };
+  return labels[key]?.[lang === 'pl' ? 0 : 1] ?? key;
 };
 
-const calculateStatsFromSum = (name: string, totalSum: number): CombatStats => {
-   const avg = Math.max(1, Math.round(totalSum / 6));
-   
-   const maxHp = 100 + (avg * 10);
-   const maxEnergy = 50 + (avg * 5);
+type FighterFx = 'idle' | 'attack' | 'hit' | 'dodge' | 'block' | 'guard' | 'focus' | 'win' | 'lose';
 
-   return {
-     name,
-     maxHp,
-     hp: maxHp,
-     maxEnergy,
-     energy: maxEnergy,
-     damage: 10 + (avg * 2),
-     dodge: Math.min(60, avg * 0.5),
-     crit: Math.min(60, avg * 0.5),
-     armor: avg * 1,
-     totalLvl: totalSum
-   };
+const fighterFx = (event: ArenaBattleEvent | undefined, side: 'player' | 'enemy', battle: ArenaBattle): FighterFx => {
+  if (!event || event.action === 'start') return 'idle';
+  if (event.action === 'finish') {
+    if (battle.status === 'won') return side === 'player' ? 'win' : 'lose';
+    if (battle.status === 'lost') return side === 'player' ? 'lose' : 'win';
+    return 'idle';
+  }
+  if (event.actor === side) {
+    if (event.action === 'block') return 'guard';
+    if (event.action === 'focus') return 'focus';
+    return 'attack';
+  }
+  if (event.actor === 'system') return 'idle';
+  if (event.outcome === 'dodge') return 'dodge';
+  if (event.outcome === 'block') return 'block';
+  if (event.outcome === 'hit' || event.outcome === 'crit') return 'hit';
+  return 'idle';
 };
 
-const calculateStats = (
-  name: string,
-  level: number,
-  muscleStats?: Record<string, MuscleStat>,
-  equipped?: EquippedItems
-): CombatStats => {
-  const coreLvl = muscleStats ? muscleStats['Core']?.level || 1 : level;
-  const armsLvl = muscleStats ? muscleStats['Arms']?.level || 1 : level;
-  const legsLvl = muscleStats ? muscleStats['Legs']?.level || 1 : level;
-  const chestLvl = muscleStats ? muscleStats['Chest']?.level || 1 : level;
-  const shouldersLvl = muscleStats ? muscleStats['Shoulders']?.level || 1 : level;
-  const backLvl = muscleStats ? muscleStats['Back']?.level || 1 : level;
+const formatArenaEvent = (event: ArenaBattleEvent, battle: ArenaBattle, lang: string) => {
+  const actor = event.actor === 'player'
+    ? battle.player.name
+    : opponentName(battle.opponent, lang);
+  const damage = event.damage || 0;
 
-  const totalSum = coreLvl + armsLvl + legsLvl + chestLvl + shouldersLvl + backLvl;
+  if (event.action === 'start') {
+    return copy(
+      lang,
+      `Pojedynek rozpoczęty. Modyfikator: ${battle.modifier.namePl}.`,
+      `Fight started. Modifier: ${battle.modifier.nameEn}.`,
+    );
+  }
+  if (event.action === 'finish') {
+    return event.outcome === 'won'
+      ? copy(lang, 'Koniec walki. Zwycięstwo!', 'Fight over. Victory!')
+      : copy(lang, 'Koniec walki. Porażka.', 'Fight over. Defeat.');
+  }
+  if (event.action === 'block') {
+    return copy(lang, `${actor} przyjmuje gardę (+20 EN).`, `${actor} raises a guard (+20 EN).`);
+  }
+  if (event.action === 'focus') {
+    const heal = event.heal ? copy(lang, ` i leczy ${event.heal} HP`, ` and heals ${event.heal} HP`) : '';
+    return copy(
+      lang,
+      `${actor} skupia się, ładując energię${heal}.`,
+      `${actor} focuses, charging energy${heal}.`,
+    );
+  }
+  if (event.outcome === 'dodge') {
+    return copy(lang, `${actor} unika ciosu!`, `${actor} dodges the attack!`);
+  }
+  if (event.outcome === 'block') {
+    return copy(
+      lang,
+      `${actor} blokuje cios — przenika ${damage} obrażeń.`,
+      `${actor} blocks the hit — ${damage} damage gets through.`,
+    );
+  }
+  if (event.outcome === 'crit') {
+    return copy(
+      lang,
+      `${event.counter ? 'KONTRA! ' : ''}KRYT! ${actor} zadaje ${damage} obrażeń.`,
+      `${event.counter ? 'COUNTER! ' : ''}CRIT! ${actor} deals ${damage} damage.`,
+    );
+  }
+  return copy(
+    lang,
+    `${event.counter ? 'KONTRA! ' : ''}${actor} zadaje ${damage} obrażeń.`,
+    `${event.counter ? 'COUNTER! ' : ''}${actor} deals ${damage} damage.`,
+  );
+};
 
-  const bHp = getEquippedBoost(equipped, 'HP');
-  const bDmg = getEquippedBoost(equipped, 'Damage');
-  const bArmor = getEquippedBoost(equipped, 'Armor');
-  const bDodge = getEquippedBoost(equipped, 'Dodge');
-  const bCrit = getEquippedBoost(equipped, 'Crit');
-  const bEnergy = getEquippedBoost(equipped, 'Energy');
+const errorMessage = (error: unknown, lang: string) => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.includes('no_fights')) return copy(lang, 'Wykorzystano limit walk na dziś.', 'You have used all fights for today.');
+  if (message.includes('battle_in_progress')) return copy(lang, 'Masz już aktywną walkę.', 'You already have an active fight.');
+  if (message.includes('boss_already_defeated')) return copy(lang, 'Boss tygodnia został już pokonany.', 'The weekly boss has already been defeated.');
+  if (message.includes('quest_not_complete')) return copy(lang, 'Zadanie nie jest jeszcze ukończone.', 'This quest is not complete yet.');
+  if (message.includes('insufficient_coins')) return copy(lang, 'Za mało złota.', 'Not enough gold.');
+  if (message.includes('division_too_low')) return copy(lang, 'Twoja dywizja jest zbyt niska.', 'Your division is too low.');
+  if (message.includes('already_owned')) return copy(lang, 'Masz już ten tytuł.', 'You already own this title.');
+  if (message.includes('title_not_unlocked')) return copy(lang, 'Najpierw kup ten tytuł.', 'Buy this title first.');
+  if (message.includes('battle_not_active')) return copy(lang, 'Ta walka została już zakończona.', 'This fight is already over.');
+  return copy(lang, 'Nie udało się wykonać akcji areny.', 'The arena action could not be completed.');
+};
 
-  const maxHp = 100 + (coreLvl * 10) + bHp;
-  const maxEnergy = 50 + (backLvl * 5) + bEnergy;
-
+const estimateRewards = (opponent: ArenaSnapshot) => {
+  const multiplier = opponent.rewardMultiplier || 1;
   return {
-    name,
-    maxHp,
-    hp: maxHp,
-    maxEnergy,
-    energy: maxEnergy,
-    damage: 10 + (armsLvl * 2) + bDmg,
-    dodge: Math.min(60, (legsLvl * 0.5) + bDodge), 
-    crit: Math.min(60, (shouldersLvl * 0.5) + bCrit), 
-    armor: (chestLvl * 1) + bArmor,
-    totalLvl: totalSum
+    coins: Math.round((30 + opponent.power * 1.2) * multiplier),
+    prestige: Math.round((8 + opponent.power * 0.5) * multiplier),
   };
 };
 
-interface CombatLogEntry {
-  msg: string;
-  newPlayerHp: number;
-  newEnemyHp: number;
-  attackerName: string;
-  isEnd: boolean;
-  won?: boolean;
-  dmgType?: 'dodge' | 'crit' | 'normal' | 'block';
-  finalDmg?: number;
-}
-
-interface FloatingText {
-  id: number;
-  text: string;
-  color: string;
-}
-
-const NICKNAMES_PL = ["Cyber", "Shadow", "Wściekły", "Mroczny", "Płonący", "Tytanowy", "Bezlitosny", "Dziki", "Zardzewiały", "Neonowy"];
-const NOUNS_PL = ["Łamacz", "Uderzacz", "Wilk", "Łowca", "Gladiator", "Grom", "Buntownik", "Drań", "Rycerz", "Żniwiarz"];
-
-const NICKNAMES_EN = ["Cyber", "Shadow", "Furious", "Dark", "Blazing", "Titanium", "Merciless", "Wild", "Rusty", "Neon"];
-const NOUNS_EN = ["Breaker", "Striker", "Wolf", "Hunter", "Gladiator", "Thunder", "Rebel", "Rascal", "Knight", "Reaper"];
-
-const ATTACK_ACTIONS_PL = [
-  "wyprowadza potężne uderzenie z góry",
-  "błyskawicznie kontratakuje od dołu",
-  "wykonuje szybkie pchnięcie w odsłonięty bok",
-  "próbuje przełamać pancerz potężnym cięciem",
-  "skacze w kierunku rywala z wzniesioną bronią",
-  "wykonuje szybką kombinację ciosów",
-  "uderza z pełnym impetem i wściekłością"
-];
-
-const ATTACK_ACTIONS_EN = [
-  "unleashes a powerful strike from above",
-  "instantly counterattacks from below",
-  "delivers a quick thrust into an exposed flank",
-  "tries to break the armor with a heavy slash",
-  "leaps towards the opponent with weapon raised",
-  "performs a rapid combo of strikes",
-  "strikes with full momentum and fury"
-];
+const formatDate = (value: string | null, lang: string) => {
+  if (!value) return '—';
+  try {
+    return new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(value));
+  } catch {
+    return value;
+  }
+};
 
 export const Arena = () => {
   const { t, lang } = useTranslation();
   const toast = useToast();
   const user = useAuthStore(state => state.user);
-  const addPrestige = useAuthStore(state => state.addPrestige);
-  const addCoins = useAuthStore(state => state.addCoins);
-  const consumeArenaFight = useAuthStore(state => state.useArenaFight);
+  const loadUserData = useAuthStore(state => state.loadUserData);
 
-  const [opponents, setOpponents] = useState<CombatStats[]>([]);
-  const [selectedEnemy, setSelectedEnemy] = useState<CombatStats | null>(null);
-  
-  const [player, setPlayer] = useState<CombatStats | null>(null);
-  const [enemy, setEnemy] = useState<CombatStats | null>(null);
-  
-  const [combatLog, setCombatLog] = useState<string[]>([]);
+  const [state, setState] = useState<ArenaState | null>(null);
+  const [history, setHistory] = useState<ArenaHistoryEntry[]>([]);
+  const [scout, setScout] = useState<ArenaScoutResult | null>(null);
+  const [selected, setSelected] = useState<ArenaSnapshot | null>(null);
+  const [battle, setBattle] = useState<ArenaBattle | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [reduceMotion, setReduceMotion] = useState(() => {
+    try {
+      return localStorage.getItem('fitquest_arena_reduce_motion') === '1'
+        || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  });
+  const [tab, setTab] = useState<'lobby' | 'history' | 'ranking' | 'shop'>('lobby');
+  const [board, setBoard] = useState<ArenaLeaderboardEntry[]>([]);
+  const [boardDivision, setBoardDivision] = useState<ArenaDivisionId | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [scouting, setScouting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [replayMode, setReplayMode] = useState(false);
   const [showLog, setShowLog] = useState(true);
-  const [isFighting, setIsFighting] = useState(false);
-  const [isGameOver, setIsGameOver] = useState(false);
-  const [lastRewards, setLastRewards] = useState({ gold: 0, prestige: 0, won: false });
-  
-  const [logQueue, setLogQueue] = useState<CombatLogEntry[]>([]);
+  const [autoMode, setAutoMode] = useState(false);
+  const [fightRequestKey, setFightRequestKey] = useState<string | null>(null);
+  const finishedBattleRef = useRef<string | null>(null);
 
-  // Soundless Matchmaking radar search simulation state
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchLogs, setSearchLogs] = useState<string[]>([]);
+  const refreshAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [nextState, nextHistory] = await Promise.all([
+        fetchArenaState(),
+        fetchArenaHistory(10),
+      ]);
+      setState(nextState);
+      setHistory(nextHistory);
+      setBoard(nextState.leaderboard);
+      setBoardDivision(nextState.profile.division);
+      if (nextState.activeBattle) {
+        setBattle(nextState.activeBattle);
+        setCursor(nextState.activeBattle.events.length);
+      }
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err, 'pl'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [attackerAnim, setAttackerAnim] = useState<string>('');
-  const [defenderAnim, setDefenderAnim] = useState<string>('');
-  const [lastHitEffect, setLastHitEffect] = useState<'slash-1' | 'slash-2' | 'dodge-wave' | 'block-shield' | null>(null);
-
-  const [floatsP, setFloatsP] = useState<FloatingText[]>([]);
-  const [floatsE, setFloatsE] = useState<FloatingText[]>([]);
+  const loadScout = useCallback(async () => {
+    setScouting(true);
+    try {
+      const result = await scoutArena();
+      setScout(result);
+      setSelected(null);
+    } catch (err) {
+      setError(errorMessage(err, 'pl'));
+    } finally {
+      setScouting(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (scrollRef.current && showLog) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [combatLog, showLog]);
+    void refreshAll();
+    void loadScout();
+  }, [refreshAll, loadScout]);
 
   useEffect(() => {
-    if (logQueue.length > 0 && isFighting) {
-      const timer = setTimeout(() => {
-        const entry = logQueue[0];
-        setLogQueue(q => q.slice(1));
-        
-        setPlayer(p => p ? { ...p, hp: entry.newPlayerHp } : p);
-        setEnemy(e => e ? { ...e, hp: entry.newEnemyHp } : e);
-        setCombatLog(prev => [...prev, entry.msg]);
-
-        // Trigger animations and hit effects
-        if (entry.attackerName) {
-           if (entry.attackerName === player?.name) {
-             setAttackerAnim('playerLunge');
-           } else {
-             setAttackerAnim('enemyLunge');
-           }
-        }
-
-        const floatId = Date.now();
-        if (entry.dmgType === 'crit' || entry.dmgType === 'normal') {
-             const defIsPlayer = entry.attackerName === enemy?.name;
-             const color = entry.dmgType === 'crit' ? 'var(--accent)' : 'var(--danger)';
-             const prefix = entry.dmgType === 'crit' ? (lang === 'pl' ? 'KRYT! -' : 'CRIT! -') : '-';
-             const text = `${prefix}${entry.finalDmg} HP`;
-
-             // Randomize slash effect graphic
-             setLastHitEffect(Math.random() > 0.5 ? 'slash-1' : 'slash-2');
-
-             if (defIsPlayer) {
-                  setDefenderAnim('shake-p');
-                  setFloatsP(prev => [...prev, { id: floatId, text, color }]);
-             } else {
-                  setDefenderAnim('shake-e');
-                  setFloatsE(prev => [...prev, { id: floatId, text, color }]);
-             }
-        } 
-        else if (entry.dmgType === 'dodge') {
-             const defIsPlayer = entry.attackerName === enemy?.name;
-             setLastHitEffect('dodge-wave');
-             const text = lang === 'pl' ? 'UNIK!' : 'DODGE!';
-             if (defIsPlayer) {
-                  setDefenderAnim('ghost-p');
-                  setFloatsP(prev => [...prev, { id: floatId, text, color: 'var(--text-secondary)' }]);
-             } else {
-                  setDefenderAnim('ghost-e');
-                  setFloatsE(prev => [...prev, { id: floatId, text, color: 'var(--text-secondary)' }]);
-             }
-        }
-        else if (entry.dmgType === 'block') {
-             const defIsPlayer = entry.attackerName === enemy?.name;
-             setLastHitEffect('block-shield');
-             const text = lang === 'pl' ? 'BLOK!' : 'BLOCK!';
-             if (defIsPlayer) {
-                  setDefenderAnim('block-p');
-                  setFloatsP(prev => [...prev, { id: floatId, text, color: 'var(--text-primary)' }]);
-             } else {
-                  setDefenderAnim('block-e');
-                  setFloatsE(prev => [...prev, { id: floatId, text, color: 'var(--text-primary)' }]);
-             }
-        }
-
-        // Clean up animations and slash graphics
-        setTimeout(() => {
-           setAttackerAnim('');
-           setDefenderAnim('');
-           setLastHitEffect(null);
-        }, 350);
-
-        setTimeout(() => {
-           setFloatsP(prev => prev.filter(f => f.id !== floatId));
-           setFloatsE(prev => prev.filter(f => f.id !== floatId));
-        }, 900);
-
-        if (entry.isEnd) {
-           setIsFighting(false);
-           setIsGameOver(true);
-           let pGain = 0;
-           let cGain = 0;
-           if (entry.won && enemy) {
-              const basePrestige = Math.floor(enemy.totalLvl / 2) + 10;
-              const baseCoins = Math.floor(enemy.totalLvl * 1.5) + 20;
-
-              let multiplier = 1.0;
-              if (enemy.difficulty === 'weaker') multiplier = 0.5;
-              else if (enemy.difficulty === 'stronger') multiplier = 1.6;
-
-              pGain = Math.round(basePrestige * multiplier);
-              cGain = Math.round(baseCoins * multiplier);
-
-              addPrestige(pGain);
-              addCoins(cGain);
-              setCombatLog(prev => [...prev, lang === 'pl' 
-                ? `NAGRODA: Zyskujesz +${pGain} Prestiżu, +${cGain} Złota.`
-                : `REWARD: You gain +${pGain} Prestige, +${cGain} Gold.`
-              ]);
-           }
-           setLastRewards({ gold: cGain, prestige: pGain, won: !!entry.won });
-        }
-      }, 700); 
-      
-      return () => clearTimeout(timer);
+    if (!battle) return;
+    if (cursor >= battle.events.length) return;
+    if (reduceMotion) {
+      setCursor(battle.events.length);
+      return;
     }
-  }, [logQueue, isFighting, player?.name, enemy?.name, enemy, addPrestige, addCoins, lang]);
+    const delay = speed === 2 ? 260 : 650;
+    const timer = window.setTimeout(() => {
+      setCursor(current => Math.min(current + 1, battle.events.length));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [battle, cursor, speed, reduceMotion]);
+
+  useEffect(() => {
+    if (!autoMode || !battle || replayMode) return;
+    if (battle.status !== 'active') {
+      setAutoMode(false);
+      return;
+    }
+    if (busy || cursor < battle.events.length) return;
+
+    const timer = window.setTimeout(() => {
+      const action: ArenaAction = battle.playerEnergy >= 35 && battle.enemyHp > battle.playerHp * 0.35
+        ? 'heavy'
+        : battle.playerHp < battle.playerMaxHp * 0.35 && battle.playerEnergy >= 20
+          ? 'block'
+          : battle.playerEnergy < 20
+            ? 'focus'
+            : 'strike';
+
+      setBusy(true);
+      void arenaBattleAction(battle.id, action)
+        .then(next => setBattle(next))
+        .catch(err => {
+          setAutoMode(false);
+          toast({ text: errorMessage(err, lang), tone: 'error' });
+        })
+        .finally(() => setBusy(false));
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [autoMode, battle, busy, cursor, lang, replayMode, toast]);
+
+  useEffect(() => {
+    if (!battle || !user) return;
+    if (battle.status === 'active') return;
+    if (cursor < battle.events.length) return;
+    if (finishedBattleRef.current === battle.id) return;
+    finishedBattleRef.current = battle.id;
+    void loadUserData(user.id);
+    void refreshAll();
+    void fetchArenaHistory(10).then(setHistory).catch(() => undefined);
+  }, [battle, cursor, loadUserData, refreshAll, user]);
+
+  const updateBattle = (next: ArenaBattle, resetCursor = false) => {
+    setBattle(next);
+    if (resetCursor) setCursor(0);
+  };
+
+  const handleStart = async (opponent: ArenaSnapshot) => {
+    if (!state || state.profile.fightsLeft <= 0) {
+      toast({ text: t('arena.errNoFights'), tone: 'error' });
+      return;
+    }
+    const requestKey = fightRequestKey ?? crypto.randomUUID();
+    setFightRequestKey(requestKey);
+    setBusy(true);
+    try {
+      const next = await startArenaBattle({
+        opponentUser: opponent.kind === 'player' ? opponent.userId : null,
+        botKey: opponent.kind === 'bot' ? opponent.botKey : null,
+        boss: opponent.kind === 'boss',
+        requestKey,
+      });
+      setFightRequestKey(null);
+      setSelected(null);
+      setReplayMode(false);
+      setAutoMode(false);
+      setTab('lobby');
+      updateBattle(next, true);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAction = async (action: ArenaAction) => {
+    if (!battle || busy || replayMode) return;
+    if (cursor < battle.events.length) return;
+    setAutoMode(false);
+    setBusy(true);
+    try {
+      const next = await arenaBattleAction(battle.id, action);
+      updateBattle(next);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSkipBattle = async () => {
+    if (!battle || busy || replayMode) return;
+    setAutoMode(false);
+    setBusy(true);
+    try {
+      const next = await arenaAutoResolve(battle.id);
+      setBattle(next);
+      setCursor(next.events.length);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleAuto = () => {
+    if (!battle || battle.status !== 'active' || replayMode) return;
+    setAutoMode(current => !current);
+  };
+
+  const handleSurrender = async () => {
+    if (!battle || busy || replayMode) return;
+    if (!window.confirm(t('arena.confirmSurrender'))) return;
+    setAutoMode(false);
+    setBusy(true);
+    try {
+      const next = await arenaSurrender(battle.id);
+      updateBattle(next);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReturnLobby = () => {
+    setBattle(null);
+    setCursor(0);
+    setReplayMode(false);
+    setAutoMode(false);
+    setTab('lobby');
+    void refreshAll();
+    void loadScout();
+  };
+
+  const handleRematch = async (battleId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const next = await rematchArena(battleId);
+      setReplayMode(false);
+      setAutoMode(false);
+      updateBattle(next, true);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReplay = async (battleId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const next = await fetchArenaBattle(battleId);
+      setReplayMode(true);
+      setAutoMode(false);
+      updateBattle(next, true);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClaimQuest = async (key: ArenaQuest['key']) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await claimArenaQuest(key);
+      if (result.alreadyClaimed) {
+        toast({ text: t('arena.claimed'), tone: 'info' });
+      } else {
+        toast({
+          text: `${t('arena.claim')}: +${result.coins ?? 0} ${t('arena.coins')}${result.item ? ` · ${result.item.name}` : ''}`,
+          tone: 'success',
+        });
+      }
+      await refreshAll();
+      if (user) await loadUserData(user.id);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBuy = async (item: ArenaShopItem) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await buyArenaShopItem(item.key);
+      toast({
+        text: `${t('arena.buy')}: ${lang === 'pl' ? item.titlePl : item.titleEn}`,
+        tone: 'success',
+      });
+      await refreshAll();
+      if (user) await loadUserData(user.id);
+      setState(current => current ? { ...current, profile: { ...current.profile, coins: result.coins } } : current);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEquipTitle = async (titleKey: string | null) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await setArenaTitle(titleKey);
+      await refreshAll();
+      toast({ text: t('arena.equipped'), tone: 'success' });
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClaimSeason = async (seasonId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await claimArenaSeason(seasonId);
+      toast({
+        text: result.alreadyClaimed
+          ? t('arena.claimed')
+          : `${t('arena.claimSeason')}: +${result.coins ?? 0} ${t('arena.coins')}${result.item ? ` · ${result.item.name}` : ''}`,
+        tone: result.alreadyClaimed ? 'info' : 'success',
+      });
+      await refreshAll();
+      if (user) await loadUserData(user.id);
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLeaderboard = async (division: ArenaDivisionId) => {
+    setBoardDivision(division);
+    try {
+      setBoard(await fetchArenaLeaderboard(division));
+    } catch (err) {
+      toast({ text: errorMessage(err, lang), tone: 'error' });
+    }
+  };
+
+  const toggleReduceMotion = () => {
+    setReduceMotion(current => {
+      const next = !current;
+      try {
+        localStorage.setItem('fitquest_arena_reduce_motion', next ? '1' : '0');
+      } catch {
+        // Ignore storage failures in private mode.
+      }
+      return next;
+    });
+  };
 
   if (!user) return null;
 
-  const playerBaseTotalSum = Object.values(user.muscleStats).reduce((acc, curr) => acc + curr.level, 0);
-  const myLeague = getPrestigeRank(user.prestige || 0);
-
-  const today = new Date().toLocaleDateString();
-  let currentFightsLeft = user.arenaFightsLeft ?? 5;
-  if (user.lastArenaReset && user.lastArenaReset !== today) {
-     currentFightsLeft = 5;
+  if (loading && !state) {
+    return (
+      <>
+        <div className="container app-page page-arena page-transition">
+          <div className="card arena-loading">
+            <RefreshCw size={26} className="arena-spin" />
+            <p>{t('common.loading')}</p>
+          </div>
+        </div>
+        <Navigation />
+      </>
+    );
   }
 
-  const findOpponents = () => {
-    setIsSearching(true);
-    setSearchLogs([
-      lang === 'pl' ? "Nawiązywanie połączenia z radarami Areny..." : "Establishing connection with Arena radars...",
-      (lang === 'pl' ? "Skanowanie sygnatur gladiatorów w pobliżu poziomu mocy: " : "Scanning gladiator signatures near power level: ") + playerBaseTotalSum
-    ]);
-    
-    setTimeout(() => {
-      setSearchLogs(prev => [...prev, lang === 'pl' ? "Zlokalizowano pasujących wojowników w sektorze południowym." : "Located matching fighters in the southern sector."]);
-    }, 600);
-    
-    setTimeout(() => {
-      setSearchLogs(prev => [...prev, lang === 'pl' ? "Sygnatury bojowe pobrane. Generowanie kart pretendentów..." : "Combat signatures retrieved. Generating contender cards..."]);
-    }, 1300);
-
-    setTimeout(() => {
-      const ops: CombatStats[] = [];
-      
-      // 2 Weaker (Słaby)
-      for(let i=0; i<2; i++) {
-         const variance = -0.25 + (Math.random() * 0.1); 
-         const eSum = Math.max(6, Math.round(playerBaseTotalSum * (1 + variance)));
-         const rName = lang === 'pl'
-           ? `${NICKNAMES_PL[Math.floor(Math.random()*NICKNAMES_PL.length)]} ${NOUNS_PL[Math.floor(Math.random()*NOUNS_PL.length)]}`
-           : `${NICKNAMES_EN[Math.floor(Math.random()*NICKNAMES_EN.length)]} ${NOUNS_EN[Math.floor(Math.random()*NOUNS_EN.length)]}`;
-         const stat = calculateStatsFromSum(rName, eSum);
-         stat.difficulty = 'weaker';
-         ops.push(stat);
-      }
-      
-      // 2 Balanced (Równy)
-      for(let i=0; i<2; i++) {
-         const variance = -0.05 + (Math.random() * 0.1); 
-         const eSum = Math.max(6, Math.round(playerBaseTotalSum * (1 + variance)));
-         const rName = lang === 'pl'
-           ? `${NICKNAMES_PL[Math.floor(Math.random()*NICKNAMES_PL.length)]} ${NOUNS_PL[Math.floor(Math.random()*NOUNS_PL.length)]}`
-           : `${NICKNAMES_EN[Math.floor(Math.random()*NICKNAMES_EN.length)]} ${NOUNS_EN[Math.floor(Math.random()*NOUNS_EN.length)]}`;
-         const stat = calculateStatsFromSum(rName, eSum);
-         stat.difficulty = 'balanced';
-         ops.push(stat);
-      }
-      
-      // 2 Stronger (Silny)
-      for(let i=0; i<2; i++) {
-         const variance = 0.15 + (Math.random() * 0.15); 
-         const eSum = Math.max(6, Math.round(playerBaseTotalSum * (1 + variance)));
-         const rName = lang === 'pl'
-           ? `${NICKNAMES_PL[Math.floor(Math.random()*NICKNAMES_PL.length)]} ${NOUNS_PL[Math.floor(Math.random()*NOUNS_PL.length)]}`
-           : `${NICKNAMES_EN[Math.floor(Math.random()*NICKNAMES_EN.length)]} ${NOUNS_EN[Math.floor(Math.random()*NOUNS_EN.length)]}`;
-         const stat = calculateStatsFromSum(rName, eSum);
-         stat.difficulty = 'stronger';
-         ops.push(stat);
-      }
-
-      setOpponents(ops);
-      setSelectedEnemy(null);
-      setIsSearching(false);
-    }, 2000);
-  };
-
-  const generateEncounterLog = (pStats: CombatStats, eStats: CombatStats): CombatLogEntry[] => {
-    let pHP = pStats.hp;
-    let eHP = eStats.hp;
-    const logs: CombatLogEntry[] = [];
-
-    let pTurn = pStats.energy >= eStats.energy;
-
-    const startMsg = lang === 'pl'
-      ? `Rozpoczęcie pojedynku! Sędzia daje znak. Inicjatywę przejmuje ${pTurn ? pStats.name : eStats.name} (${pTurn ? 'Szybszy refleks' : 'Zaskoczenie'}).`
-      : `Match starts! The referee gives the signal. ${pTurn ? pStats.name : eStats.name} takes initiative (${pTurn ? 'Faster reflexes' : 'Surprise'}).`;
-
-    logs.push({ 
-       msg: startMsg, 
-       newPlayerHp: pHP, newEnemyHp: eHP, attackerName: '', isEnd: false 
-     });
-    
-    let turns = 0;
-    while(pHP > 0 && eHP > 0 && turns < 100) {
-      turns++;
-
-      const attacker = pTurn ? pStats : eStats;
-      const defender = pTurn ? eStats : pStats;
-      const action = (lang === 'pl' ? ATTACK_ACTIONS_PL : ATTACK_ACTIONS_EN)[Math.floor(Math.random() * (lang === 'pl' ? ATTACK_ACTIONS_PL.length : ATTACK_ACTIONS_EN.length))];
-
-      const isDodge = Math.random() * 100 < defender.dodge;
-      if (isDodge) {
-         logs.push({ 
-            msg: lang === 'pl'
-              ? `${attacker.name} ${action}, ale ${defender.name} wymanewrował cios sprytnym unikiem!`
-              : `${attacker.name} ${action}, but ${defender.name} evaded the blow with a clever dodge!`, 
-            newPlayerHp: pHP, newEnemyHp: eHP, attackerName: attacker.name, isEnd: false, dmgType: 'dodge' 
-         });
-      } else {
-         const isBlock = Math.random() * 100 < Math.min(40, (defender.armor * 1.2) + 8);
-         const isCrit = !isBlock && Math.random() * 100 < attacker.crit;
-         const rawDmg = attacker.damage * (isCrit ? 2.2 : 1) * (0.85 + Math.random() * 0.3);
-         const blockedPct = isBlock ? 0.72 : 0;
-         const finalDmg = Math.max(1, Math.round(rawDmg * (1 - blockedPct) - (defender.armor * 0.4)));
-         
-         if (pTurn) eHP = Math.max(0, eHP - finalDmg);
-         else pHP = Math.max(0, pHP - finalDmg);
-
-         if (isBlock) {
-           logs.push({ 
-               msg: lang === 'pl'
-                 ? `${defender.name} blokuje tarczą cios ${attacker.name}a! Pochłonięto większość energii (${finalDmg} przenikło).`
-                 : `${defender.name} blocks ${attacker.name}'s strike with a shield! Absorbed most energy (${finalDmg} penetrated).`, 
-               newPlayerHp: pHP, newEnemyHp: eHP, attackerName: attacker.name, isEnd: false, dmgType: 'block', finalDmg 
-           });
-         } else {
-           const critStr = isCrit 
-             ? (lang === 'pl' ? `KRYTYCZNIE!` : `CRITICAL!`) 
-             : ``;
-           logs.push({ 
-               msg: lang === 'pl'
-                 ? `${critStr} ${attacker.name} ${action} i zadaje ${finalDmg} obrażeń dla ${defender.name}!`
-                 : `${critStr} ${attacker.name} ${action} and deals ${finalDmg} damage to ${defender.name}!`, 
-               newPlayerHp: pHP, newEnemyHp: eHP, attackerName: attacker.name, isEnd: false, dmgType: isCrit ? 'crit' : 'normal', finalDmg 
-           });
-         }
-      }
-
-      if (pHP <= 0 || eHP <= 0) break;
-      pTurn = !pTurn;
-    }
-
-    if (pHP > 0) {
-      logs.push({ 
-        msg: lang === 'pl'
-          ? `ZWYCIĘSTWO! ${pStats.name} pokonuje rywala i triumfuje na arenie!`
-          : `VICTORY! ${pStats.name} defeats the rival and triumphs in the arena!`, 
-        newPlayerHp: pHP, newEnemyHp: eHP, attackerName: '', isEnd: true, won: true 
-      });
-    } else {
-      logs.push({ 
-        msg: lang === 'pl'
-          ? `PORAŻKA. ${eStats.name} powala Cię na ziemię jednym mocnym uderzeniem.`
-          : `DEFEAT. ${eStats.name} knocks you to the ground with a powerful blow.`, 
-        newPlayerHp: pHP, newEnemyHp: eHP, attackerName: '', isEnd: true, won: false 
-      });
-    }
-
-    return logs;
-  };
-
-  const handleStartFight = async () => {
-    if (!selectedEnemy) return;
-
-    const allowed = await consumeArenaFight();
-    if (!allowed) {
-       toast({ text: t('arena.noFights'), tone: 'error' });
-       return;
-    }
-
-    const pStart = calculateStats(user.username, user.level, user.muscleStats, user.equipped);
-    const eStart = selectedEnemy; 
-
-    setPlayer(pStart);
-    setEnemy(eStart);
-    
-    const simLog = generateEncounterLog(pStart, eStart);
-    setLogQueue(simLog);
-    setCombatLog([lang === 'pl' ? `Wkraczasz na piasek Koloseum...` : `You step onto the sands of the Colosseum...`]);
-    setIsFighting(true);
-    setIsGameOver(false);
-  };
-
-  const getPercentage = (val: number, max: number) => Math.max(0, Math.min(100, (val / max) * 100));
-
-  // Determine physics style coordinates for dynamic avatar positions
-  let playerStyle: React.CSSProperties = {};
-  let enemyStyle: React.CSSProperties = {};
-
-  if (attackerAnim === 'playerLunge') {
-    playerStyle = { transform: 'translateX(50px) translateY(10px) rotate(10deg)', zIndex: 10 };
-  } else if (defenderAnim === 'shake-p') {
-    playerStyle = { animation: 'arena-shake 0.3s' };
-  } else if (defenderAnim === 'ghost-p') {
-    playerStyle = { opacity: 0.4, transform: 'translateX(-20px) scale(0.95)', transition: 'transform 0.15s, opacity 0.15s' };
-  } else if (defenderAnim === 'block-p') {
-    playerStyle = { animation: 'arena-block 0.35s forwards' };
+  if (!state) {
+    return (
+      <>
+        <div className="container app-page page-arena page-transition">
+          <div className="card arena-loading">
+            <Skull size={28} color="var(--danger)" />
+            <p>{error ?? t('arena.errGeneric')}</p>
+            <button className="btn btn-primary" onClick={() => void refreshAll()}>{t('common.save')}</button>
+          </div>
+        </div>
+        <Navigation />
+      </>
+    );
   }
 
-  if (attackerAnim === 'enemyLunge') {
-    enemyStyle = { transform: 'translateX(-50px) translateY(10px) rotate(-10deg)', zIndex: 10 };
-  } else if (defenderAnim === 'shake-e') {
-    enemyStyle = { animation: 'arena-shake 0.3s' };
-  } else if (defenderAnim === 'ghost-e') {
-    enemyStyle = { opacity: 0.4, transform: 'translateX(20px) scale(0.95)', transition: 'transform 0.15s, opacity 0.15s' };
-  } else if (defenderAnim === 'block-e') {
-    enemyStyle = { animation: 'arena-block-enemy 0.35s forwards' };
-  }
+  const profile = state.profile;
+  const division = getArenaDivisionById(profile.division);
+  const heroColor = getHeroColor(user.heroColor);
+  const weeklyNet = profile.weeklyWins - profile.weeklyLosses;
+  const weeklyProgress = clamp(((weeklyNet + 3) / 6) * 100, 0, 100);
+  const visibleEvents = battle ? battle.events.slice(0, cursor) : [];
+  const lastEvent = visibleEvents[visibleEvents.length - 1];
+  const playerHp = lastEvent?.playerHp ?? battle?.player.maxHp ?? 0;
+  const enemyHp = lastEvent?.enemyHp ?? battle?.opponent.maxHp ?? 0;
+  const playerEnergy = lastEvent?.playerEnergy ?? battle?.player.maxEnergy ?? 0;
+  const enemyEnergy = lastEvent?.enemyEnergy ?? battle?.opponent.maxEnergy ?? 0;
+  const battleDone = Boolean(battle && cursor >= battle.events.length);
+  const canAct = Boolean(battle && battle.status === 'active' && battleDone && !busy && !replayMode);
+  const showSummary = Boolean(battle && battle.status !== 'active' && battleDone);
+  const hpPercent = (value: number, max: number) => clamp((value / Math.max(1, max)) * 100, 0, 100);
 
-  const getDifficultyLabel = (diff?: string) => {
-    if (diff === 'stronger') return t('arena.hard');
-    if (diff === 'weaker') return t('arena.easy');
-    return t('arena.medium');
+  const renderOpponentCard = (opponent: ArenaSnapshot) => {
+    const selectedCard = selected?.kind === opponent.kind
+      && selected?.botKey === opponent.botKey
+      && selected?.userId === opponent.userId;
+    const rewards = estimateRewards(opponent);
+    const title = opponentTitle(opponent, lang);
+    return (
+      <button
+        type="button"
+        key={`${opponent.kind}-${opponent.userId ?? opponent.botKey ?? opponent.name}`}
+        onClick={() => setSelected(opponent)}
+        aria-pressed={selectedCard}
+        className={`arena-opponent${selectedCard ? ' is-selected' : ''}${opponent.kind === 'boss' ? ' is-boss' : ''}`}
+      >
+        <span className="arena-opponent-main">
+          <span className="arena-opponent-name">
+            {opponentName(opponent, lang)}
+            {title && <em className="arena-opponent-title">{title}</em>}
+          </span>
+          <span className="arena-opponent-meta">
+            <span className={`arena-diff${opponent.difficulty === 'stronger' ? ' is-hard' : opponent.difficulty === 'weaker' ? ' is-easy' : ''}`}>
+              {opponent.kind === 'player' ? copy(lang, 'Gracz', 'Player') : opponent.kind === 'boss' ? copy(lang, 'Boss', 'Boss') : copy(lang, 'Trening', 'Training')}
+            </span>
+            <span className="meta-chip">{divisionName(opponent.division, lang)}</span>
+            <span className="meta-chip">
+              {t('arena.mainStat')} <strong>{mainStatLabel(opponent.mainStat, lang)}</strong>
+            </span>
+          </span>
+          <span className="arena-opponent-rewards">
+            <span><Trophy size={11} /> +{rewards.prestige}</span>
+            <span><Coins size={11} /> +{rewards.coins}</span>
+            {opponent.recent.length > 0 && (
+              <span className="arena-recent">
+                {opponent.recent.map((recent, index) => (
+                  <em key={`${recent.at}-${index}`} className={recent.result === 'won' ? 'is-win' : 'is-loss'}>
+                    {recent.result === 'won' ? 'W' : 'L'}
+                  </em>
+                ))}
+              </span>
+            )}
+          </span>
+        </span>
+        <span className="arena-opponent-side">
+          <span className="arena-opponent-hp"><Heart size={11} fill="currentColor" /> {opponent.maxHp} HP</span>
+          <span className="arena-opponent-power stat-display">{opponent.power}</span>
+          <span className="arena-opponent-power-label">{t('arena.power')}</span>
+        </span>
+      </button>
+    );
   };
 
-  const getPrestigeRankName = (prestige: number) => {
-    const raw = getPrestigeRank(prestige).name;
-    return t(`dashboard.prestigeRanks.${raw}`, raw);
+  const renderLobby = () => (
+    <div className="arena-lobby-stack">
+      <div className="arena-top-grid">
+        <section className="card arena-modifier-card">
+          <div className="arena-card-head">
+            <Sparkles size={16} color="var(--accent)" />
+            <span className="eyebrow">{t('arena.modifier')}</span>
+          </div>
+          <strong>{lang === 'pl' ? state.modifier.namePl : state.modifier.nameEn}</strong>
+          <p>{lang === 'pl' ? state.modifier.descPl : state.modifier.descEn}</p>
+        </section>
+
+        <section className="card arena-boss-card">
+          <div className="arena-card-head">
+            <Skull size={16} color="var(--danger)" />
+            <span className="eyebrow">{t('arena.boss')}</span>
+          </div>
+          {scout?.boss ? (
+            <>
+              <strong>{opponentName(scout.boss, lang)}</strong>
+              <p>{t('arena.bossDesc')}</p>
+              <div className="arena-boss-meta">
+                <span>{t('arena.power')} {scout.boss.power}</span>
+                <span><Heart size={11} /> {scout.boss.maxHp}</span>
+                <span><Trophy size={11} /> +{estimateRewards(scout.boss).prestige}</span>
+              </div>
+              <button
+                className="btn btn-primary"
+                disabled={busy || profile.fightsLeft <= 0}
+                onClick={() => void handleStart(scout.boss!)}
+              >
+                <Skull size={15} /> {t('arena.challengeBoss')}
+              </button>
+            </>
+          ) : scout?.bossDefeated ? (
+            <p className="arena-boss-defeated"><Check size={15} /> {t('arena.bossDefeated')}</p>
+          ) : (
+            <button className="btn btn-secondary" onClick={() => void loadScout()} disabled={scouting}>
+              <RefreshCw size={14} className={scouting ? 'arena-spin' : ''} /> {t('arena.scanBtn')}
+            </button>
+          )}
+        </section>
+      </div>
+
+      <ArenaFriendBattle
+        fightsLeft={profile.fightsLeft}
+        busy={busy}
+        onFight={opponent => { void handleStart(opponent); }}
+      />
+
+      <ArenaMuscleStats snapshot={state.snapshot} muscleStats={user.muscleStats} />
+
+      <section className="card arena-targets">
+        <div className="arena-targets-head">
+          <Target size={16} color="var(--accent)" />
+          <div>
+            <h3>{t('arena.selectTarget')}</h3>
+            <p>{t('arena.scoutDesc')}</p>
+          </div>
+          <button className="btn btn-secondary arena-scan-small" onClick={() => void loadScout()} disabled={scouting}>
+            <RefreshCw size={13} className={scouting ? 'arena-spin' : ''} /> {t('arena.scanAgain')}
+          </button>
+        </div>
+
+        {scouting && !scout ? (
+          <div className="arena-radar-box">
+            <div className="arena-radar"><CpuIcon /></div>
+            <p>{t('arena.searching')}</p>
+          </div>
+        ) : scout ? (
+          <>
+            <div className="arena-opponent-list">
+              {scout.players.map(renderOpponentCard)}
+            </div>
+            <button
+              className="btn btn-primary arena-start-btn"
+              disabled={!selected || busy || profile.fightsLeft <= 0}
+              onClick={() => selected && void handleStart(selected)}
+            >
+              <Swords size={18} />
+              {profile.fightsLeft > 0 ? t('arena.startFight') : t('arena.noFightsLeft')}
+            </button>
+          </>
+        ) : (
+          <button className="btn btn-primary arena-start-btn" onClick={() => void loadScout()}>
+            <Search size={16} /> {t('arena.scanBtn')}
+          </button>
+        )}
+      </section>
+
+      <section className="card arena-quests-card">
+        <div className="arena-card-head">
+          <Medal size={16} color="var(--accent)" />
+          <span className="eyebrow">{t('arena.quests')}</span>
+        </div>
+        <div className="arena-quest-grid">
+          {state.quests.map(quest => {
+            const complete = quest.progress >= quest.target;
+            return (
+              <article className={`arena-quest${quest.claimed ? ' is-claimed' : complete ? ' is-ready' : ''}`} key={quest.key}>
+                <div className="arena-quest-head">
+                  <strong>{questLabel(quest.key, lang)}</strong>
+                  <span>{quest.progress}/{quest.target}</span>
+                </div>
+                <div className="arena-quest-bar" role="progressbar" aria-valuemin={0} aria-valuemax={quest.target} aria-valuenow={quest.progress}>
+                  <span style={{ width: `${clamp((quest.progress / quest.target) * 100, 0, 100)}%` }} />
+                </div>
+                <div className="arena-quest-foot">
+                  <span><Coins size={11} /> {quest.rewardCoins} · +{quest.rewardXp} XP</span>
+                  {quest.claimed ? (
+                    <span className="arena-claimed"><Check size={12} /> {t('arena.claimed')}</span>
+                  ) : (
+                    <button
+                      className="btn btn-secondary arena-quest-claim"
+                      disabled={!complete || busy}
+                      onClick={() => void handleClaimQuest(quest.key)}
+                    >
+                      {t('arena.claim')}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {state.season.claimable.length > 0 && (
+        <section className="card arena-season-claim">
+          <div className="arena-card-head">
+            <Crown size={16} color="var(--accent)" />
+            <span className="eyebrow">{t('arena.previousSeasons')}</span>
+          </div>
+          {state.season.claimable.map(season => (
+            <div className="arena-season-row" key={season.seasonId}>
+              <div>
+                <strong>{season.seasonId}</strong>
+                <span>{divisionName(season.division, lang)} · #{season.rank ?? '—'} · {season.wins}W-{season.losses}L</span>
+              </div>
+              <button className="btn btn-primary" disabled={busy} onClick={() => void handleClaimSeason(season.seasonId)}>
+                {t('arena.claimSeason')}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+
+  const renderBattle = () => {
+    if (!battle) return null;
+    const enemyName = opponentName(battle.opponent, lang);
+    const playerFx = fighterFx(lastEvent, 'player', battle);
+    const enemyFx = fighterFx(lastEvent, 'enemy', battle);
+    const hitFx = lastEvent?.outcome === 'hit' || lastEvent?.outcome === 'crit';
+    return (
+      <div className="arena-battle-stack">
+        <div className={`arena-stage is-${profile.division}`}>
+          <div className="arena-stage-top">
+            <span>{battle.isBoss ? 'ARENA // BOSS' : 'ARENA // 07'}</span>
+            <span>{battle.isBoss ? copy(lang, 'Pojedynek z bossem', 'Boss fight') : copy(lang, 'Pojedynek', 'Duel')}</span>
+          </div>
+
+          {lastEvent && lastEvent.turn > 0 && (
+            <div key={`turn-${cursor}`} className="arena-turn-flash">
+              {t('arena.turn')} {lastEvent.turn}
+            </div>
+          )}
+
+          {lastEvent && hitFx && (
+            <div
+              key={`slash-${cursor}`}
+              className={`arena-slash${lastEvent.outcome === 'crit' ? ' is-crit' : ''}${lastEvent.actor === 'player' ? ' is-right' : ' is-left'}`}
+            />
+          )}
+
+          {lastEvent && (lastEvent.outcome === 'block' || lastEvent.outcome === 'dodge') && (
+            <div key={`impact-${cursor}`} className={`arena-impact-ring is-${lastEvent.outcome}`} />
+          )}
+
+          <div className={`arena-fighter is-player fx-${playerFx}`} key={`${battle.id}-${cursor}-player`}>
+            <div
+              className="arena-portrait is-player"
+              style={{
+                borderColor: heroColor,
+                background: `radial-gradient(circle at 50% 35%, ${heroColor}22, var(--surface) 72%)`,
+              }}
+            >
+              <HeroGlyph iconId={user.heroIcon} size={32} color={heroColor} />
+              <div className="arena-fighter-tag">{copy(lang, 'TY', 'YOU')}</div>
+            </div>
+            <strong className="arena-fighter-name">{battle.player.name}</strong>
+            <div className="arena-fighter-power">{t('arena.power')} {battle.player.power}</div>
+            <div className="arena-status-chips">
+              {battle.playerGuard && <span className="arena-status-chip is-guard"><Shield size={10} /> {copy(lang, 'Garda', 'Guard')}</span>}
+              {battle.playerFocus > 0 && <span className="arena-status-chip is-focus"><Zap size={10} /> {copy(lang, 'Skupienie', 'Focus')} ×{battle.playerFocus}</span>}
+            </div>
+          </div>
+
+          <div className="arena-vs">
+            <div className="arena-vs-badge">VS</div>
+            <span className="arena-vs-round">{t('arena.turn')} {battle.turn}</span>
+          </div>
+
+          <div className={`arena-fighter is-enemy fx-${enemyFx}`} key={`${battle.id}-${cursor}-enemy`}>
+            <div className={`arena-portrait ${battle.isBoss ? 'is-boss' : 'is-enemy'}`}>
+              {battle.isBoss ? <Skull size={30} color="var(--danger)" /> : <Swords size={30} color="var(--danger)" />}
+              <div className="arena-fighter-tag">{battle.isBoss ? 'BOSS' : copy(lang, 'RYWAL', 'RIVAL')}</div>
+            </div>
+            <strong className="arena-fighter-name">{enemyName}</strong>
+            <div className="arena-fighter-power">{t('arena.power')} {battle.opponent.power}</div>
+            <div className="arena-status-chips">
+              {battle.enemyGuard && <span className="arena-status-chip is-guard"><Shield size={10} /> {copy(lang, 'Garda', 'Guard')}</span>}
+              {battle.enemyFocus > 0 && <span className="arena-status-chip is-focus"><Zap size={10} /> {copy(lang, 'Skupienie', 'Focus')} ×{battle.enemyFocus}</span>}
+            </div>
+          </div>
+
+          {lastEvent && lastEvent.damage > 0 && (
+            <div
+              key={`${battle.id}-${cursor}-${lastEvent.damage}`}
+              className={`arena-hit-float${lastEvent.outcome === 'crit' ? ' is-crit' : ''} ${lastEvent.actor === 'player' ? 'is-on-enemy' : 'is-on-player'}`}
+            >
+              -{lastEvent.damage}
+            </div>
+          )}
+        </div>
+
+        <div className="arena-combat-bars card">
+          <div className="arena-status-block">
+            <div className="arena-status-head">
+              <span className="arena-status-role">{copy(lang, 'Ty', 'You')}</span>
+              <span className="arena-status-name">{battle.player.name}</span>
+              <span className="arena-status-hp"><Heart size={13} fill="currentColor" /> {playerHp} / {battle.playerMaxHp}</span>
+            </div>
+            <div className="arena-bar-row">
+              <span className="arena-bar-label">HP</span>
+              <div className="arena-bar-track" role="progressbar" aria-valuemin={0} aria-valuemax={battle.playerMaxHp} aria-valuenow={playerHp} aria-label={`${battle.player.name} HP`}>
+                <div className="arena-bar-fill hp" style={{ width: `${hpPercent(playerHp, battle.playerMaxHp)}%` }} />
+              </div>
+            </div>
+            <div className="arena-bar-row">
+              <span className="arena-bar-label">EN</span>
+              <div className="arena-bar-track is-energy" role="progressbar" aria-valuemin={0} aria-valuemax={battle.playerMaxEnergy} aria-valuenow={playerEnergy} aria-label={`${battle.player.name} energy`}>
+                <div className="arena-bar-fill energy" style={{ width: `${hpPercent(playerEnergy, battle.playerMaxEnergy)}%` }} />
+              </div>
+            </div>
+          </div>
+
+          <div className="arena-status-divider" />
+
+          <div className="arena-status-block">
+            <div className="arena-status-head">
+              <span className="arena-status-role">{t('arena.enemy')}</span>
+              <span className="arena-status-name">{enemyName}</span>
+              <span className="arena-status-hp"><Heart size={13} fill="currentColor" /> {enemyHp} / {battle.enemyMaxHp}</span>
+            </div>
+            <div className="arena-bar-row">
+              <span className="arena-bar-label">HP</span>
+              <div className="arena-bar-track" role="progressbar" aria-valuemin={0} aria-valuemax={battle.enemyMaxHp} aria-valuenow={enemyHp} aria-label={`${enemyName} HP`}>
+                <div className="arena-bar-fill hp" style={{ width: `${hpPercent(enemyHp, battle.enemyMaxHp)}%` }} />
+              </div>
+            </div>
+            <div className="arena-bar-row">
+              <span className="arena-bar-label">EN</span>
+              <div className="arena-bar-track is-energy" role="progressbar" aria-valuemin={0} aria-valuemax={battle.enemyMaxEnergy} aria-valuenow={enemyEnergy} aria-label={`${enemyName} energy`}>
+                <div className="arena-bar-fill energy" style={{ width: `${hpPercent(enemyEnergy, battle.enemyMaxEnergy)}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {!replayMode && battle.status === 'active' && (
+          <div className="arena-actions" aria-label={t('arena.actions')}>
+            <button className="arena-action" disabled={!canAct} onClick={() => void handleAction('strike')}>
+              <Swords size={18} />
+              <strong>{t('arena.strike')}</strong>
+              <span>{t('arena.strikeDesc')}</span>
+            </button>
+            <button className="arena-action" disabled={!canAct || playerEnergy < 35} onClick={() => void handleAction('heavy')}>
+              <Flame size={18} />
+              <strong>{t('arena.heavy')}</strong>
+              <span>{t('arena.heavyDesc')}</span>
+            </button>
+            <button className="arena-action" disabled={!canAct} onClick={() => void handleAction('block')}>
+              <Shield size={18} />
+              <strong>{t('arena.actionBlock')}</strong>
+              <span>{t('arena.blockDesc')}</span>
+            </button>
+            <button className="arena-action" disabled={!canAct} onClick={() => void handleAction('focus')}>
+              <Zap size={18} />
+              <strong>{t('arena.focus')}</strong>
+              <span>{t('arena.focusDesc')}</span>
+            </button>
+          </div>
+        )}
+
+        <div className="arena-battle-controls">
+          <span className="arena-speed-label"><Gauge size={14} /> {t('arena.speed')}</span>
+          <button className={`seg-btn${speed === 1 ? ' is-active' : ''}`} onClick={() => setSpeed(1)} aria-pressed={speed === 1}>{t('arena.speed1')}</button>
+          <button className={`seg-btn${speed === 2 ? ' is-active' : ''}`} onClick={() => setSpeed(2)} aria-pressed={speed === 2}>{t('arena.speed2')}</button>
+          <button className="seg-btn" onClick={() => void handleSkipBattle()} disabled={busy || replayMode}>
+            {t('arena.skip')}
+          </button>
+          <button
+            className={`seg-btn${autoMode ? ' is-active' : ''}`}
+            disabled={!battle || battle.status !== 'active' || replayMode}
+            onClick={toggleAuto}
+            aria-pressed={autoMode}
+          >
+            <FastForward size={13} /> {autoMode ? t('arena.autoStop') : t('arena.auto')}
+          </button>
+          <button className="seg-btn" onClick={toggleReduceMotion} aria-pressed={reduceMotion}>
+            <Accessibility size={13} /> {reduceMotion ? t('arena.reduceMotionOn') : t('arena.reduceMotion')}
+          </button>
+          {!replayMode && battle.status === 'active' && (
+            <button className="seg-btn is-danger" disabled={busy} onClick={() => void handleSurrender()}>{t('arena.surrender')}</button>
+          )}
+          {replayMode && (
+            <button className="seg-btn" onClick={handleReturnLobby}><ArrowLeft size={13} /> {t('arena.returnLobby')}</button>
+          )}
+        </div>
+
+        <div className="arena-log-wrap">
+          <button className="arena-log-toggle" onClick={() => setShowLog(current => !current)} aria-expanded={showLog}>
+            <Eye size={14} /> {showLog ? copy(lang, 'Schowaj transmisję', 'Hide feed') : copy(lang, 'Pokaż transmisję', 'Show feed')}
+          </button>
+          {showLog && (
+            <div className="arena-log" role="log" aria-live="polite" aria-label={t('arena.log')}>
+              {visibleEvents.map((event, index) => (
+                <div className={`arena-log-line is-${event.actor} is-${event.outcome}`} key={`${battle.id}-${index}`}>
+                  <span className="arena-log-turn">T{event.turn}</span>
+                  <span>{formatArenaEvent(event, battle, lang)}</span>
+                </div>
+              ))}
+              {battle.status === 'active' && battleDone && !autoMode && (
+                <div className="arena-log-hint">{t('arena.waiting')}</div>
+              )}
+              {battle.status === 'active' && autoMode && (
+                <div className="arena-log-hint">{t('arena.autoOn')}</div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {showSummary && (
+          <div className={`card arena-summary arena-reward-pop${battle.status === 'won' ? ' is-win' : ' is-loss'}`}>
+            <div className="arena-summary-icon">
+              {battle.status === 'won' ? <Trophy size={30} color="var(--accent)" /> : <Flame size={30} color="var(--danger)" />}
+            </div>
+            <span className="eyebrow">{t('arena.combatReport')}</span>
+            <h2>{battle.status === 'won' ? t('arena.victory') : t('arena.defeat')}</h2>
+            <p>
+              {battle.status === 'won'
+                ? copy(lang, 'Walka rozstrzygnięta po Twojej myśli. Nagrody zostały zapisane po stronie serwera.', 'The fight went your way. Rewards were saved server-side.')
+                : copy(lang, 'Rywal okazał się lepszy. Przeanalizuj log i wróć silniejszy.', 'The rival was better. Review the log and return stronger.')}
+            </p>
+            <div className="arena-summary-grid">
+              <div>
+                <strong className="stat-display">+{battle.reward.coins}</strong>
+                <span>{t('arena.goldReward')}</span>
+              </div>
+              <div>
+                <strong className="stat-display">+{battle.reward.prestige}</strong>
+                <span>{t('arena.prestigeReward')}</span>
+              </div>
+              <div>
+                <strong className={`stat-display${battle.ratingDelta < 0 ? ' is-negative' : ''}`}>
+                  {battle.ratingDelta > 0 ? '+' : ''}{battle.ratingDelta}
+                </strong>
+                <span>{t('arena.ratingChange')}</span>
+              </div>
+            </div>
+            {battle.reward.firstWin && <div className="arena-summary-note"><Sparkles size={13} /> {t('arena.firstWinBonus')} +50 {t('arena.coins')}</div>}
+            {battle.reward.streak >= 3 && <div className="arena-summary-note"><Flame size={13} /> {t('arena.streakReward')}: {battle.reward.streak}</div>}
+            {battle.reward.item && (
+              <div className="arena-summary-item">
+                <Sparkles size={15} color="var(--accent)" />
+                <div>
+                  <span className="eyebrow">{t('arena.itemReward')}</span>
+                  <strong>{battle.reward.item.name}</strong>
+                  <em>{battle.reward.item.rarity} · +{battle.reward.item.statBoost.value} {battle.reward.item.statBoost.stat}</em>
+                </div>
+              </div>
+            )}
+            <div className="arena-summary-actions">
+              {battle.canRematch && (
+                <button className="btn btn-secondary" disabled={busy || profile.fightsLeft <= 0} onClick={() => void handleRematch(battle.id)}>
+                  <RefreshCw size={14} /> {t('arena.rematch')}
+                </button>
+              )}
+              <button className="btn btn-primary" onClick={handleReturnLobby}>
+                <ArrowLeft size={14} /> {t('arena.returnLobby')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
+
+  const renderHistory = () => (
+    <section className="card arena-history">
+      <div className="arena-card-head">
+        <History size={16} color="var(--accent)" />
+        <span className="eyebrow">{t('arena.tabHistory')}</span>
+      </div>
+      {history.length === 0 ? (
+        <p className="arena-empty">{t('arena.noHistory')}</p>
+      ) : (
+        <div className="arena-history-list">
+          {history.map(entry => (
+            <article className={`arena-history-row${entry.won ? ' is-win' : ' is-loss'}`} key={entry.id}>
+              <div className="arena-history-result">{entry.won ? 'W' : 'L'}</div>
+              <div className="arena-history-main">
+                <strong>
+                  {entry.opponentName}
+                  {entry.isBoss && <em className="arena-boss-tag">BOSS</em>}
+                </strong>
+                <span>{formatDate(entry.finishedAt ?? entry.createdAt, lang)} · {entry.turn} {copy(lang, 'tur', 'turns')}</span>
+                <div className="arena-history-rewards">
+                  <span><Coins size={11} /> +{entry.rewardCoins}</span>
+                  <span><Trophy size={11} /> +{entry.rewardPrestige}</span>
+                  <span className={entry.ratingDelta < 0 ? 'is-negative' : ''}>{entry.ratingDelta > 0 ? '+' : ''}{entry.ratingDelta} MMR</span>
+                  {entry.rewardItem && <span><Sparkles size={11} /> {entry.rewardItem.name}</span>}
+                </div>
+              </div>
+              <div className="arena-history-actions">
+                <button className="btn btn-secondary" onClick={() => void handleReplay(entry.id)} disabled={busy}>
+                  <Eye size={13} /> {t('arena.replay')}
+                </button>
+                <button className="btn btn-secondary" onClick={() => void handleRematch(entry.id)} disabled={busy || profile.fightsLeft <= 0}>
+                  <RefreshCw size={13} /> {t('arena.rematch')}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const renderRanking = () => {
+    const activeDivision = boardDivision ?? profile.division;
+    return (
+      <section className="card arena-ranking">
+        <div className="arena-card-head">
+          <Trophy size={16} color="var(--accent)" />
+          <span className="eyebrow">{t('arena.divisionRanking')}</span>
+        </div>
+        <div className="arena-division-tabs">
+          {ARENA_DIVISIONS.map(item => (
+            <button
+              key={item.id}
+              className={`seg-btn${activeDivision === item.id ? ' is-active' : ''}`}
+              onClick={() => void handleLeaderboard(item.id as ArenaDivisionId)}
+              aria-pressed={activeDivision === item.id}
+            >
+              {item.name[lang === 'en' ? 'en' : 'pl']}
+            </button>
+          ))}
+        </div>
+        {board.length === 0 ? (
+          <p className="arena-empty">{t('arena.noRanking')}</p>
+        ) : (
+          <div className="arena-rank-list">
+            {board.map(entry => (
+              <div className={`arena-rank-row${entry.isMe ? ' is-me' : ''}`} key={entry.userId}>
+                <span className="arena-rank-number">#{entry.rank}</span>
+                <div className="arena-rank-name">
+                  <strong>{entry.username}</strong>
+                  {entry.titlePl && <em>{lang === 'en' ? entry.titleEn : entry.titlePl}</em>}
+                </div>
+                <span className="arena-rank-record">{entry.seasonWins}W-{entry.seasonLosses}L</span>
+                <strong className="arena-rank-rating">{entry.rating}</strong>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const renderShop = () => (
+    <section className="card arena-shop">
+      <div className="arena-card-head">
+        <ShoppingBag size={16} color="var(--accent)" />
+        <div>
+          <span className="eyebrow">{t('arena.shopTitle')}</span>
+          <p>{t('arena.shopDesc')}</p>
+        </div>
+        <strong className="arena-shop-coins"><Coins size={14} /> {profile.coins}</strong>
+      </div>
+      {profile.titleKey && (
+        <div className="arena-current-title">
+          <Crown size={16} color="var(--accent)" />
+          <span>{t('arena.equipped')}: <strong>{lang === 'en' ? profile.titleEn : profile.titlePl}</strong></span>
+          <button className="btn btn-secondary" onClick={() => void handleEquipTitle(null)} disabled={busy}>
+            {copy(lang, 'Zdejmij', 'Remove')}
+          </button>
+        </div>
+      )}
+      <div className="arena-shop-grid">
+        {state.shop.map(item => {
+          const isEquipped = profile.titleKey === item.key;
+          return (
+            <article className={`arena-shop-item${item.owned ? ' is-owned' : ''}${isEquipped ? ' is-equipped' : ''}`} key={item.key}>
+              <div className="arena-shop-item-head">
+                <Crown size={18} color={item.owned ? 'var(--accent)' : 'var(--muted)'} />
+                <strong>{lang === 'en' ? item.titleEn : item.titlePl}</strong>
+              </div>
+              <p>{lang === 'en' ? item.descriptionEn : item.descriptionPl}</p>
+              <div className="arena-shop-item-foot">
+                <span><Coins size={12} /> {item.cost}</span>
+                {isEquipped ? (
+                  <span className="arena-owned"><Check size={12} /> {t('arena.equipped')}</span>
+                ) : item.owned ? (
+                  <button className="btn btn-secondary" onClick={() => void handleEquipTitle(item.key)} disabled={busy}>{t('arena.equip')}</button>
+                ) : !item.divisionOk ? (
+                  <span className="arena-locked"><Lock size={12} /> {t('arena.divisionLocked').replace('{division}', divisionName(item.minDivision, lang))}</span>
+                ) : !item.canAfford ? (
+                  <span className="arena-locked">{t('arena.insufficient')}</span>
+                ) : (
+                  <button className="btn btn-primary" onClick={() => void handleBuy(item)} disabled={busy}>{t('arena.buy')}</button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
 
   return (
     <>
-    <style dangerouslySetInnerHTML={{__html: `
-      @keyframes spin-radar {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-      }
-      @keyframes sweep-radar {
-        0% { transform: scale(0.95); opacity: 0.2; }
-        50% { transform: scale(1.05); opacity: 0.6; }
-        100% { transform: scale(0.95); opacity: 0.2; }
-      }
-      @keyframes slash-1-anim {
-        0% { transform: translate(-50%, -50%) rotate(45deg) scaleX(0); opacity: 0; }
-        30% { opacity: 1; scaleX(1); }
-        100% { transform: translate(-50%, -50%) rotate(45deg) scaleX(1.2); opacity: 0; }
-      }
-      @keyframes slash-2-anim {
-        0% { transform: translate(-50%, -50%) rotate(-45deg) scaleX(0); opacity: 0; }
-        30% { opacity: 1; scaleX(1); }
-        100% { transform: translate(-50%, -50%) rotate(-45deg) scaleX(1.2); opacity: 0; }
-      }
-      @keyframes dodge-wave-anim {
-        0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; border-width: 8px; }
-        50% { opacity: 0.8; }
-        100% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; border-width: 1px; }
-      }
-      @keyframes arena-shake {
-        0% { transform: translate(0, 0); }
-        10% { transform: translate(-6px, -4px) rotate(-1deg); }
-        30% { transform: translate(6px, 4px) rotate(1deg); }
-        50% { transform: translate(-4px, 4px) rotate(-1deg); }
-        70% { transform: translate(4px, -2px) rotate(0deg); }
-        90% { transform: translate(-2px, 2px) rotate(0deg); }
-        100% { transform: translate(0, 0); }
-      }
-      @keyframes arena-block {
-        0%   { transform: translateX(0) scale(1); filter: brightness(1); }
-        20%  { transform: translateX(-10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(250,255,105,0.55)); }
-        55%  { transform: translateX(-6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(250,255,105,0.38)); }
-        100% { transform: translateX(0) scale(1); filter: brightness(1); }
-      }
-      @keyframes arena-block-enemy {
-        0%   { transform: translateX(0) scale(1); filter: brightness(1); }
-        20%  { transform: translateX(10px) scale(1.08); filter: brightness(1.6) drop-shadow(0 0 12px rgba(239,68,68,0.55)); }
-        55%  { transform: translateX(6px) scale(1.04); filter: brightness(1.3) drop-shadow(0 0 8px rgba(239,68,68,0.38)); }
-        100% { transform: translateX(0) scale(1); filter: brightness(1); }
-      }
-      @keyframes block-shield-anim {
-        0%   { transform: translate(-50%, -50%) scale(0.3) rotate(-15deg); opacity: 0; }
-        25%  { transform: translate(-50%, -50%) scale(1.2) rotate(5deg);  opacity: 1; }
-        60%  { transform: translate(-50%, -50%) scale(1.0) rotate(0deg);  opacity: 0.9; }
-        100% { transform: translate(-50%, -50%) scale(1.4) rotate(0deg);  opacity: 0; }
-      }
-      .crit-flash-overlay {
-        display: none;
-      }
-    `}} />
-
-    <div className="container app-page page-arena page-transition" style={{ display: 'flex', flexDirection: 'column' }}>
-      
-      <header className="arena-head">
-        <div>
-          <span className="eyebrow">{t('arena.sector')}</span>
-          <h1 className="arena-title">{t('arena.title')}</h1>
-        </div>
-        <div className="arena-hud">
-          <div className="arena-chip">
-            <span className="arena-chip-label">{t('arena.rank')}</span>
-            <strong className="arena-chip-value is-rank" style={{ color: myLeague.color }}>{getPrestigeRankName(user.prestige || 0)}</strong>
+      <div className={`container app-page page-arena page-transition${reduceMotion ? ' arena-reduce-motion' : ''}`}>
+        <header className="arena-head">
+          <div>
+            <span className="eyebrow">{t('arena.sector')}</span>
+            <h1 className="arena-title">{t('arena.title')}</h1>
+            {(profile.titlePl || profile.titleEn) && (
+              <span className="arena-header-title">
+                <Crown size={13} /> {lang === 'en' ? profile.titleEn : profile.titlePl}
+              </span>
+            )}
           </div>
-          <div className="arena-chip">
-            <span className="arena-chip-label">{t('arena.prestigeReward')}</span>
-            <strong className="arena-chip-value stat-display">{(user.prestige || 0).toLocaleString()}</strong>
-          </div>
-          <div className={`arena-chip${currentFightsLeft <= 0 ? ' is-empty' : ''}`}>
-            <span className="arena-chip-label">{t('arena.fights')}</span>
-            <div className="arena-pips" role="img" aria-label={`${currentFightsLeft}/5`}>
-              {[0, 1, 2, 3, 4].map(slot => (
-                <span key={slot} className={`arena-pip${slot < currentFightsLeft ? ' is-on' : ''}`} />
-              ))}
+          <div className="arena-hud">
+            <div className="arena-chip">
+              <span className="arena-chip-label">{t('arena.division')}</span>
+              <strong className="arena-chip-value is-rank" style={{ color: division.color }}>{divisionName(profile.division, lang)}</strong>
             </div>
-          </div>
-        </div>
-      </header>
-
-      {/* LOBBY / SEARCH SCREEN */}
-      {!player || !enemy ? (
-        <section className="card arena-lobby">
-          
-          {/* SEARCHING RADAR ANIMATION */}
-          {isSearching ? (
-            <div className="arena-search">
-              <div className="arena-radar">
-                <Cpu size={22} color="var(--accent)" />
-              </div>
-              
-              <h4 className="arena-search-title">
-                {lang === 'pl' ? 'Wyszukiwanie Przeciwników...' : 'Searching for Opponents...'}
-              </h4>
-              <div className="arena-search-log">
-                {searchLogs.map((logMsg, lIdx) => (
-                  <div key={lIdx}>&gt; {logMsg}</div>
+            <div className="arena-chip">
+              <span className="arena-chip-label">{t('arena.rating')}</span>
+              <strong className="arena-chip-value stat-display">{profile.rating}</strong>
+            </div>
+            <div className={`arena-chip${profile.fightsLeft <= 0 ? ' is-empty' : ''}`}>
+              <span className="arena-chip-label">{t('arena.fights')}</span>
+              <div className="arena-pips" role="img" aria-label={`${profile.fightsLeft}/${profile.maxFights}`}>
+                {Array.from({ length: profile.maxFights }, (_, index) => (
+                  <span key={index} className={`arena-pip${index < profile.fightsLeft ? ' is-on' : ''}`} />
                 ))}
               </div>
             </div>
-          ) : (
-            <>
-              {opponents.length === 0 ? (
-                <div className="arena-lobby-empty">
-                  <div className="arena-lobby-icon">
-                    <Search size={30} color="var(--accent)" />
-                  </div>
-                  <h3 className="arena-lobby-title">
-                    {lang === 'pl' ? 'Gotowy na starcie?' : 'Ready for battle?'}
-                  </h3>
-                  <p className="arena-lobby-desc">
-                    {lang === 'pl' 
-                      ? 'Skaner matchmakingu dobierze sześciu gladiatorów o poziomach dopasowanych do Twojej łącznej siły fizycznej.'
-                      : 'The matchmaking scanner will find six gladiators with levels matched to your overall physical strength.'}
-                  </p>
-                  <button className="btn btn-primary arena-scan-btn" onClick={findOpponents}>
-                    {t('arena.scanBtn')}
-                  </button>
-                </div>
-              ) : (
-                <div className="arena-targets">
-                   <div className="arena-targets-head">
-                     <Flame size={16} color="var(--accent)" />
-                     <h3>
-                       {lang === 'pl' ? 'Wybierz cel pojedynku' : 'Select battle target'}
-                     </h3>
-                   </div>
-                   
-                   {opponents.map((opp, idx) => {
-                      const diffLabel = getDifficultyLabel(opp.difficulty);
-                      const isHard = opp.difficulty === 'stronger';
-                      const isEasy = opp.difficulty === 'weaker';
-                      const multLabel = isHard ? '1.6x' : isEasy ? '0.5x' : '1.0x';
-                      
-                      const estPrestige = Math.round((Math.floor(opp.totalLvl / 2) + 10) * (opp.difficulty === 'weaker' ? 0.5 : opp.difficulty === 'stronger' ? 1.6 : 1.0));
-                      const estCoins = Math.round((Math.floor(opp.totalLvl * 1.5) + 20) * (opp.difficulty === 'weaker' ? 0.5 : opp.difficulty === 'stronger' ? 1.6 : 1.0));
-                      
-                      return (
-                        <button
-                          type="button"
-                          key={idx}
-                          onClick={() => setSelectedEnemy(opp)}
-                          aria-pressed={selectedEnemy === opp}
-                          className={`arena-opponent${selectedEnemy === opp ? ' is-selected' : ''}`}
-                        >
-                           <span className="arena-opponent-main">
-                              <span className="arena-opponent-name">{opp.name}</span>
-                              <span className="arena-opponent-meta">
-                                 <span className={`arena-diff${isHard ? ' is-hard' : isEasy ? ' is-easy' : ''}`}>
-                                   {diffLabel} · {multLabel}
-                                 </span>
-                                 <span className="meta-chip">
-                                   {lang === 'pl' ? 'Pancerz' : 'Armor'} <strong>{opp.armor}</strong>
-                                 </span>
-                              </span>
-                              <span className="arena-opponent-rewards">
-                                 <span><Trophy size={11} /> +{estPrestige}</span>
-                                 <span><Coins size={11} /> +{estCoins}</span>
-                              </span>
-                           </span>
-                           <span className="arena-opponent-side">
-                              <span className="arena-opponent-hp">
-                                <Heart size={11} fill="currentColor" /> {opp.hp} HP
-                              </span>
-                              <span className="arena-opponent-power stat-display">{opp.totalLvl}</span>
-                              <span className="arena-opponent-power-label">
-                                {lang === 'pl' ? 'Moc' : 'Power'}
-                              </span>
-                           </span>
-                        </button>
-                      );
-                   })}
-                   
-                   <button 
-                     className="btn btn-primary" 
-                     disabled={!selectedEnemy || currentFightsLeft <= 0}
-                     onClick={handleStartFight}
-                     style={{ width: '100%', padding: '14px', marginTop: '6px', fontSize: '15px' }}
-                   >
-                     <Swords size={20} /> {currentFightsLeft > 0 ? (lang === 'pl' ? 'ROZPOCZNIJ WALKĘ' : 'START FIGHT') : (lang === 'pl' ? 'BRAK PRÓB NA DZIŚ' : 'NO FIGHTS LEFT TODAY')}
-                   </button>
-                   <button className="btn btn-secondary" onClick={findOpponents} style={{ width: '100%', padding: '12px' }}>
-                     {lang === 'pl' ? 'Wyszukaj innych rywali (Skan)' : 'Search for other rivals (Scan)'}
-                   </button>
-                </div>
-              )}
-            </>
+            <div className="arena-chip">
+              <span className="arena-chip-label">{t('arena.coins')}</span>
+              <strong className="arena-chip-value"><Coins size={13} /> {profile.coins}</strong>
+            </div>
+            <button
+              type="button"
+              className="arena-motion-toggle"
+              onClick={toggleReduceMotion}
+              aria-pressed={reduceMotion}
+              title={reduceMotion ? t('arena.reduceMotionOn') : t('arena.reduceMotion')}
+            >
+              <Accessibility size={15} />
+            </button>
+          </div>
+        </header>
+
+        <section className="arena-division" aria-label={t('arena.division')}>
+          <div className="arena-division-head">
+            <span className="eyebrow">{t('arena.weeklyRecord')}</span>
+            <strong style={{ color: division.color }}>{profile.weeklyWins}W — {profile.weeklyLosses}L</strong>
+            <span className="arena-division-next">
+              {weeklyNet >= 3
+                ? copy(lang, 'Awans po zakończeniu tygodnia', 'Promotion at the end of the week')
+                : weeklyNet <= -3
+                  ? copy(lang, 'Strefa spadkowa', 'Relegation zone')
+                  : t('arena.promoteHint')}
+            </span>
+          </div>
+          <div
+            className="arena-division-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(weeklyProgress)}
+            aria-label={t('arena.promotionZone')}
+          >
+            <span style={{ width: `${weeklyProgress}%`, background: division.color }} />
+          </div>
+          <div className="arena-division-meta">
+            <span>{t('arena.season')}: <strong>{state.season.id}</strong></span>
+            <span>{t('arena.seasonEnds')}: <strong>{formatDate(state.season.endsAt, lang)}</strong></span>
+            <span>{t('arena.seasonWins')}: <strong>{state.season.wins}W-{state.season.losses}L</strong></span>
+          </div>
+          {profile.divisionChange && (
+            <div className={`arena-division-change is-${profile.divisionChange}`}>
+              {profile.divisionChange === 'promoted' ? <Trophy size={14} /> : <ChevronRight size={14} />}
+              {profile.divisionChange === 'promoted' ? t('arena.promoted') : t('arena.demoted')}
+            </div>
           )}
         </section>
-      ) : (
-        /* ACTIVE COMBAT ARENA SCREEN */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
-          
-          {/* ARENA BATTLEFIELD */}
-          <div className="arena-stage">
-            <div className="arena-stage-top">
-              <span>ARENA // 07</span>
-              <span>{lang === 'pl' ? 'Pojedynek' : 'Duel'}</span>
-            </div>
-            
-            {/* Visual Slashing Overlays */}
-            {lastHitEffect === 'slash-1' && (
-              <div style={{ 
-                position: 'absolute', top: '50%', left: '50%', width: '120px', height: '4px', 
-                background: 'linear-gradient(90deg, transparent, var(--accent), transparent)', 
-                boxShadow: 'none',
-                borderRadius: '50%',
-                zIndex: 30,
-                transform: 'translate(-50%, -50%) rotate(45deg)',
-                animation: 'slash-1-anim 0.3s forwards'
-              }} />
-            )}
-            {lastHitEffect === 'slash-2' && (
-              <div style={{ 
-                position: 'absolute', top: '50%', left: '50%', width: '120px', height: '4px', 
-                background: 'linear-gradient(90deg, transparent, var(--danger), transparent)', 
-                boxShadow: 'none',
-                borderRadius: '50%',
-                zIndex: 30,
-                transform: 'translate(-50%, -50%) rotate(-45deg)',
-                animation: 'slash-2-anim 0.3s forwards'
-              }} />
-            )}
-            {lastHitEffect === 'dodge-wave' && (
-              <div style={{ 
-                position: 'absolute', top: '50%', left: '50%', width: '80px', height: '80px', 
-                borderRadius: '50%',
-                border: '3px solid var(--text-secondary)',
-                boxShadow: 'none',
-                zIndex: 30,
-                transform: 'translate(-50%, -50%)',
-                animation: 'dodge-wave-anim 0.35s ease-out forwards'
-              }} />
-            )}
-            {lastHitEffect === 'block-shield' && (
-              <div style={{ 
-                position: 'absolute', top: '50%', left: '50%',
-                width: '70px', height: '70px',
-                zIndex: 40,
-                animation: 'block-shield-anim 0.4s ease-out forwards',
-                transform: 'translate(-50%, -50%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                <svg viewBox="0 0 24 24" width="70" height="70" stroke="var(--text-primary)" strokeWidth="2" fill="rgba(236,238,241,0.1)" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </div>
-            )}
 
-            {/* LEFTSIDE: PLAYER FIGHTER PORTRAIT */}
-            <div className="arena-fighter" style={playerStyle}>
-              <div className="arena-portrait is-player">
-                <svg viewBox="0 0 24 24" width="32" height="32" stroke="var(--accent)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <div className="arena-fighter-tag">{lang === 'pl' ? 'TY' : 'YOU'}</div>
-              </div>
-              <strong className="arena-fighter-name">{player.name}</strong>
-              <div className="arena-fighter-power">
-                {lang === 'pl' ? 'Moc' : 'Power'} {player.totalLvl}
-              </div>
-              
-              {/* Flying Damage Floating Texts for Player */}
-              {floatsP.map(f => (
-                <div key={f.id} className="animate-float-up" style={{ color: f.color, left: '30px', top: '10px', fontSize: '16px' }}>{f.text}</div>
-              ))}
-            </div>
-
-            {/* CENTER FLAME OF WAR / VS BADGE */}
-            <div className="arena-vs">
-              <div className="arena-vs-badge">VS</div>
-              <span className="arena-vs-round">{t('arena.round')} {combatLog.length}</span>
-            </div>
-
-            {/* RIGHTSIDE: ENEMY FIGHTER PORTRAIT */}
-            <div className="arena-fighter" style={enemyStyle}>
-              <div className="arena-portrait is-enemy">
-                <svg viewBox="0 0 24 24" width="32" height="32" stroke="var(--danger)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2" />
-                  <line x1="12" y1="22" x2="12" y2="15.5" />
-                  <polyline points="22 8.5 12 15.5 2 8.5" />
-                  <polyline points="2 15.5 12 15.5 22 15.5" />
-                  <polyline points="12 2 12 15.5" />
-                </svg>
-                <div className="arena-fighter-tag">{lang === 'pl' ? 'RYWAL' : 'RIVAL'}</div>
-              </div>
-              <strong className="arena-fighter-name">{enemy.name}</strong>
-              <div className="arena-fighter-power">
-                {lang === 'pl' ? 'Moc' : 'Power'} {enemy.totalLvl}
-              </div>
-              
-              {/* Flying Damage Floating Texts for Enemy */}
-              {floatsE.map(f => (
-                <div key={f.id} className="animate-float-up" style={{ color: f.color, right: '30px', top: '10px', fontSize: '16px' }}>{f.text}</div>
-              ))}
-            </div>
-
-          </div>
-
-          {/* ACTIVE STATUS BARS */}
-          <div className="card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            
-            {/* PLAYER HEALTH & ENERGY */}
-            <div className="arena-status-block">
-              <div className="arena-status-head">
-                <span className="arena-status-role">{lang === 'pl' ? 'Ty' : 'You'}</span>
-                <span className="arena-status-name">{player.name}</span>
-                <span className="arena-status-hp"><Heart size={13} fill="currentColor" /> {player.hp} / {player.maxHp}</span>
-              </div>
-              <div className="arena-bar-row">
-                <span className="arena-bar-label">HP</span>
-                <div className="arena-bar-track">
-                  <div className="arena-bar-fill hp" style={{ width: `${getPercentage(player.hp, player.maxHp)}%` }} />
-                </div>
-              </div>
-              <div className="arena-bar-row">
-                <span className="arena-bar-label">EN</span>
-                <div className="arena-bar-track is-energy">
-                  <div className="arena-bar-fill energy" style={{ width: `${getPercentage(player.energy, player.maxEnergy)}%` }} />
-                </div>
-              </div>
-            </div>
-
-            <div style={{ height: '1px', background: 'var(--border-color)', margin: '4px 0' }} />
-
-            {/* ENEMY HEALTH & ENERGY */}
-            <div className="arena-status-block">
-              <div className="arena-status-head">
-                <span className="arena-status-role">{t('arena.enemy')}</span>
-                <span className="arena-status-name">{enemy.name}</span>
-                <span className="arena-status-hp"><Heart size={13} fill="currentColor" /> {enemy.hp} / {enemy.maxHp}</span>
-              </div>
-              <div className="arena-bar-row">
-                <span className="arena-bar-label">HP</span>
-                <div className="arena-bar-track">
-                  <div className="arena-bar-fill hp" style={{ width: `${getPercentage(enemy.hp, enemy.maxHp)}%` }} />
-                </div>
-              </div>
-              <div className="arena-bar-row">
-                <span className="arena-bar-label">EN</span>
-                <div className="arena-bar-track is-energy">
-                  <div className="arena-bar-fill energy" style={{ width: `${getPercentage(enemy.energy, enemy.maxEnergy)}%` }} />
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* PLAY-BY-PLAY REAL-TIME TEXT TICKER */}
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <button 
-              className="btn btn-secondary" 
-              onClick={() => setShowLog(!showLog)}
-              style={{ padding: '8px 16px', fontSize: '13px', borderRadius: showLog ? '12px 12px 0 0' : '12px', borderBottom: showLog ? 'none' : '', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-            >
-              <Eye size={14} /> {showLog 
-                ? (lang === 'pl' ? 'Schowaj Transmisję Starcia' : 'Hide Combat Feed') 
-                : (lang === 'pl' ? 'Pokaż Transmisję Starcia' : 'Show Combat Feed')}
-            </button>
-            {showLog && (
-               <div 
-                 ref={scrollRef}
-                 className="card" 
-                 style={{ 
-                   padding: '12px', 
-                   overflowY: 'auto', 
-                   display: 'flex', 
-                   flexDirection: 'column', 
-                   gap: '6px', 
-                   height: '110px', 
-                   borderRadius: '0 0 12px 12px', 
-                   borderTop: 'none',
-                   background: 'var(--surface-2)',
-                   textAlign: 'left'
-                 }}
-               >
-                 {combatLog.map((log, i) => {
-                    let isPlayerAct = false;
-                    if (player && log.includes(player.name)) isPlayerAct = true;
-                    
-                    return (
-                      <div key={i} style={{ 
-                         fontSize: '11px', lineHeight: '1.4', padding: '6px',
-                         color: (log.includes('NAGRODA:') || log.includes('REWARD:')) ? 'var(--accent)' : 'var(--text-secondary)',
-                         background: 'transparent', 
-                         borderLeft: isPlayerAct ? '2px solid var(--accent-base)' : '2px solid var(--border-strong)',
-                         borderRadius: '4px'
-                      }}>
-                        {log}
-                      </div>
-                    );
-                 })}
-               </div>
-            )}
-          </div>
-
-          {/* GAMEOVER DIALOG MODAL / REWARDS */}
-          {isGameOver && (
-            <div className="card animate-fade-in" style={{ padding: '24px', textAlign: 'center', marginTop: '10px', border: lastRewards.won ? '1px solid var(--accent-border)' : '1px solid rgba(239,68,68,0.35)', background: 'var(--surface)' }}>
-                <div style={{ margin: '0 auto 12px', width: '48px', height: '48px', borderRadius: '50%', background: lastRewards.won ? 'var(--accent-soft)' : 'var(--danger-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {lastRewards.won ? <Trophy size={28} color="var(--accent)" /> : <Flame size={28} color="var(--danger)" />}
-                </div>
-                
-                <span className="eyebrow">{t('arena.combatReport')}</span>
-                <h2 style={{ fontSize: '28px', margin: '4px 0 8px', color: lastRewards.won ? 'var(--accent)' : 'var(--danger)', fontWeight: 800 }}>
-                   {lastRewards.won ? t('arena.victory') : (lang === 'pl' ? 'ZAPISANY NA TARCE' : 'DEFEATED IN BATTLE')}
-                </h2>
-                {lastRewards.won ? (
-                   <>
-                       <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '13px' }}>
-                         {lang === 'pl' 
-                           ? 'Twoja postać odnosi spektakularny triumf. Złoto i sława są Twoje!'
-                           : 'Your avatar achieves a spectacular victory. Gold and glory are yours!'}
-                       </p>
-                       <div style={{ display: 'flex', justifyContent: 'center', gap: '36px', marginBottom: '24px' }}>
-                           <div style={{ textAlign: 'center' }}>
-                              <div className="stat-display" style={{ fontSize: '36px', color: 'var(--accent)' }}>+{lastRewards.gold}</div>
-                              <div className="eyebrow">{t('arena.goldReward')}</div>
-                           </div>
-                           <div style={{ textAlign: 'center' }}>
-                              <div className="stat-display" style={{ fontSize: '36px', color: 'var(--text)' }}>+{lastRewards.prestige}</div>
-                              <div className="eyebrow">{t('arena.prestigeReward')}</div>
-                           </div>
-                       </div>
-                   </>
-                ) : (
-                   <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', fontSize: '13px' }}>
-                     {lang === 'pl' 
-                       ? 'Przeciwnik obnażył słabości w Twojej gardzie. Poćwicz i spróbuj ponownie!'
-                       : 'The opponent exposed weakness in your guard. Train more and try again!'}
-                   </p>
-                )}
-                
-                <button className="btn btn-primary" onClick={() => setPlayer(null)} style={{ width: '100%', padding: '16px', fontSize: '16px', fontWeight: 'bold' }}>
-                  {lang === 'pl' ? 'WRÓĆ DO KATEDRY WALK' : 'RETURN TO BATTLE LOBBY'}
+        {battle ? renderBattle() : (
+          <>
+            <div className="arena-tabs" role="tablist" aria-label={t('arena.title')}>
+              {([
+                ['lobby', t('arena.tabLobby'), Swords],
+                ['history', t('arena.tabHistory'), History],
+                ['ranking', t('arena.tabRanking'), Trophy],
+                ['shop', t('arena.tabShop'), ShoppingBag],
+              ] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={tab === key}
+                  className={`arena-tab${tab === key ? ' is-active' : ''}`}
+                  onClick={() => setTab(key)}
+                >
+                  <Icon size={14} /> {label}
                 </button>
+              ))}
             </div>
-          )}
-
-        </div>
-      )}
-      
-    </div>
-    <Navigation />
+            {error && <div className="card arena-error">{error}</div>}
+            {tab === 'lobby' && renderLobby()}
+            {tab === 'history' && renderHistory()}
+            {tab === 'ranking' && renderRanking()}
+            {tab === 'shop' && renderShop()}
+          </>
+        )}
+      </div>
+      <Navigation />
     </>
   );
 };
+
+const CpuIcon = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <rect x="9" y="9" width="6" height="6" />
+    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
+  </svg>
+);

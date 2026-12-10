@@ -1,11 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore, EXP_TO_NEXT_LEVEL, generateRandomItem, getPrestigeRank } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
 import { WorkoutHeatmap } from '../components/WorkoutHeatmap';
 import { Onboarding } from '../components/Onboarding';
+import { CoachCard } from '../components/CoachCard';
+import { DailyBonusCard } from '../components/DailyBonusCard';
+import { QuestCard } from '../components/QuestCard';
+import { SeasonPassCard } from '../components/SeasonPassCard';
+import { GuildCard } from '../components/GuildCard';
+import { TodayOverview } from '../components/TodayOverview';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toastContext';
+import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   getSectionOrder,
@@ -16,8 +23,27 @@ import {
   toggleSection,
   type DashboardSectionId,
 } from '../lib/dashboardLayout';
-import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw } from 'lucide-react';
+import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw, Sparkles } from 'lucide-react';
 import { useTranslation, translateItemName } from '../lib/translations';
+import { LegalLinks } from '../components/LegalLinks';
+import { openCookieSettings } from '../lib/legal';
+import {
+  notificationPermission,
+  notificationSupported,
+  readReminders,
+  requestNotificationPermission,
+  saveReminders,
+  type ReminderSettings,
+} from '../lib/reminders';
+import {
+  ACHIEVEMENTS,
+  achievementRarityColor,
+  getAchievement,
+  getAchievementTitle,
+  getDefaultTitle,
+  sortAchievements,
+} from '../lib/gamification/achievements';
+import { getEquipmentBonus } from '../lib/gamification/equipmentBonuses';
 
 // ——— Avatars ———
 const AVATARS = [
@@ -32,13 +58,56 @@ const AVATARS = [
 
 // ——— Avatar border colours ———
 const AVATAR_COLORS = [
-  { id: 'magma',    value: '#d4ff3f', label: 'Neon' },
+  { id: 'magma',    value: '#9aa3ad', label: 'Stal' },
   { id: 'silver',   value: '#cccccc', label: 'Srebro' },
   { id: 'white',    value: '#ffffff', label: 'Biel' },
   { id: 'graphite', value: '#5a5a5a', label: 'Grafit' },
 ];
 
+const SLOT_ICONS = {
+  weapon: Sword,
+  armor: Shield,
+  accessory: Sparkles,
+} as const;
+
+const RARITY_ORDER: Record<string, number> = {
+  Common: 0,
+  Rare: 1,
+  Epic: 2,
+  Legendary: 3,
+};
+
+const getChestConfig = (type: 'basic' | 'gladiator' | 'mythic') => {
+  if (type === 'basic') return { cost: 50, minRarity: undefined as 'Common' | 'Rare' | 'Epic' | 'Legendary' | undefined };
+  if (type === 'gladiator') {
+    return { cost: 200, minRarity: (Math.random() > 0.5 ? 'Epic' : 'Rare') as 'Rare' | 'Epic' };
+  }
+  return { cost: 1000, minRarity: (Math.random() > 0.3 ? 'Legendary' : 'Epic') as 'Epic' | 'Legendary' };
+};
+
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365];
+
+const LAYOUT_PRESETS: { id: string; labelKey: string; icon: typeof Dumbbell; hidden: DashboardSectionId[] }[] = [
+  { id: 'all', labelKey: 'dashboard.presetAll', icon: SlidersHorizontal, hidden: [] },
+  {
+    id: 'training',
+    labelKey: 'dashboard.presetTraining',
+    icon: Dumbbell,
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'muscles', 'guild'],
+  },
+  {
+    id: 'diet',
+    labelKey: 'dashboard.presetDiet',
+    icon: Apple,
+    hidden: ['quests', 'season', 'equipment', 'muscles', 'guild'],
+  },
+  {
+    id: 'minimal',
+    labelKey: 'dashboard.presetMinimal',
+    icon: Target,
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'equipment', 'muscles', 'guild'],
+  },
+];
 
 const HERO_SHORTCUTS = [
   { path: '/calories', key: 'dashboard.quickMeal', icon: Apple },
@@ -48,11 +117,15 @@ const HERO_SHORTCUTS = [
 
 const SECTION_LABELS: Record<DashboardSectionId, string> = {
   streak: 'dashboard.sectionStreak',
+  daily: 'gamification.sectionDaily',
+  quests: 'gamification.sectionQuests',
+  season: 'gamification.sectionSeason',
   vitals: 'dashboard.sectionVitals',
   heatmap: 'dashboard.sectionHeatmap',
   achievements: 'dashboard.sectionAchievements',
   equipment: 'dashboard.sectionEquipment',
   muscles: 'dashboard.sectionMuscles',
+  guild: 'dashboard.sectionGuild',
 };
 
 const ACHIEVEMENT_LABELS: Record<string, { pl: string; en: string }> = {
@@ -68,10 +141,10 @@ const getNextMilestone = (streak: number) => {
 // ——— Rarity helpers ———
 const getRarityColor = (rarity: string) => {
   switch (rarity) {
-    case 'Legendary': return '#d4ff3f';
-    case 'Epic': return '#e6e6e6';
-    case 'Rare': return '#888888';
-    default: return '#5a5a5a';
+    case 'Legendary': return '#c0a878';
+    case 'Epic': return '#c2c7ce';
+    case 'Rare': return '#8b9bab';
+    default: return '#6f767e';
   }
 };
 
@@ -82,7 +155,11 @@ export const Dashboard = () => {
   const user = useAuthStore(state => state.user);
   const workoutLogs = useAuthStore(state => state.workoutLogs);
   const onboarding = useAuthStore(state => state.onboarding);
+  const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
   const dashboardLayout = useAuthStore(state => state.dashboardLayout);
+  const gamification = useAuthStore(state => state.gamification);
+  const setPlayerTitle = useAuthStore(state => state.setPlayerTitle);
+  const syncAchievements = useAuthStore(state => state.syncAchievements);
   const logout = useAuthStore(state => state.logout);
   const deleteAccount = useAuthStore(state => state.deleteAccount);
   const updateProfile = useAuthStore(state => state.updateProfile);
@@ -99,6 +176,9 @@ export const Dashboard = () => {
   const [editHeight, setEditHeight] = useState(user?.height?.toString() || '175');
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | 'weapon' | 'armor' | 'accessory'>('all');
+  const [reminders, setReminders] = useState<ReminderSettings>(() => readReminders(user?.id));
+  const [notifyPermission, setNotifyPermission] = useState(() => notificationPermission());
 
   // Confirm unequip modal
   const [unequipConfirm, setUnequipConfirm] = useState<'weapon' | 'armor' | 'accessory' | null>(null);
@@ -132,6 +212,18 @@ export const Dashboard = () => {
     return false;
   });
 
+  const coachContext = useMemo(() => (
+    user
+      ? buildCoachContext({
+          user,
+          workoutLogs,
+          onboarding,
+          bodyWeightLog,
+          locale: coachLocaleFromLanguage(lang),
+        })
+      : null
+  ), [user, workoutLogs, onboarding, bodyWeightLog, lang]);
+
   useEffect(() => {
     if (!showAvatarPicker) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -153,9 +245,16 @@ export const Dashboard = () => {
 
   const currentIconId = user?.heroIcon || 'Shield';
   const CurrentIconNode = AVATARS.find(a => a.id === currentIconId)?.icon || Shield;
-  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#d4ff3f';
+  const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#9aa3ad';
+  const selectedTitle = getAchievementTitle(gamification.title, lang === 'en' ? 'en' : 'pl')
+    ?? getDefaultTitle(user?.achievements || [], lang === 'en' ? 'en' : 'pl');
 
   useEffect(() => { checkStreak(); }, [checkStreak]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void syncAchievements();
+  }, [syncAchievements, user?.id, workoutLogs.length]);
 
   if (!user) return null;
 
@@ -173,6 +272,24 @@ export const Dashboard = () => {
     void saveDashboardLayout(toggleSection(layout, id));
   };
 
+  const updateReminders = (patch: Partial<ReminderSettings>) => {
+    if (!user) return;
+    const next = { ...reminders, ...patch };
+    setReminders(next);
+    saveReminders(user.id, next);
+  };
+
+  const enableNotifications = async () => {
+    const granted = await requestNotificationPermission();
+    setNotifyPermission(notificationPermission());
+    if (granted) {
+      updateReminders({ enabled: true });
+      toast({ text: t('dashboard.remindersOn'), tone: 'success' });
+    } else {
+      toast({ text: t('dashboard.remindersDenied'), tone: 'error' });
+    }
+  };
+
   const nextLevelExp = user.level >= 1000 ? 1 : EXP_TO_NEXT_LEVEL(user.level);
   const progressPercent = user.level >= 1000 ? 100 : Math.min(100, Math.round((user.totalExp / nextLevelExp) * 100));
 
@@ -186,9 +303,22 @@ export const Dashboard = () => {
 
   const inventory = user.inventory || [];
   const equipped = user.equipped || { weapon: null, armor: null, accessory: null };
+  const equipmentBonus = getEquipmentBonus(equipped);
+  const equippedItems = [equipped.weapon, equipped.armor, equipped.accessory].filter(Boolean);
+  const equippedCount = equippedItems.length;
+  const equippedPower = equippedItems.reduce((sum, item) => sum + (item?.statBoost.value ?? 0), 0);
+  const bestRarity = equippedItems.reduce((best, item) => (
+    item && (RARITY_ORDER[item.rarity] ?? 0) > (RARITY_ORDER[best] ?? 0) ? item.rarity : best
+  ), 'Common');
+  const sortedInventory = [...inventory].sort((a, b) => (
+    (RARITY_ORDER[b.rarity] ?? 0) - (RARITY_ORDER[a.rarity] ?? 0)
+    || b.statBoost.value - a.statBoost.value
+    || a.name.localeCompare(b.name)
+  ));
+  const filteredInventory = sortedInventory.filter(item => inventoryFilter === 'all' || item.type === inventoryFilter);
 
   // ——— Streak progress ———
-  const streak = user.streak || 1;
+  const streak = user.streak || 0;
   const nextMilestone = getNextMilestone(streak);
   const prevMilestone = STREAK_MILESTONES.slice().reverse().find(m => m <= streak) ?? 1;
   const streakProgressPct = nextMilestone
@@ -197,14 +327,7 @@ export const Dashboard = () => {
 
   // ——— Shop handler ———
   const handleBuyBox = async (type: 'basic' | 'gladiator' | 'mythic') => {
-    let cost = 0;
-    let minRarity: 'Common' | 'Rare' | 'Epic' | 'Legendary' | undefined = undefined;
-
-    if (type === 'basic') { cost = 50; }
-     
-    else if (type === 'gladiator') { cost = 200; minRarity = Math.random() > 0.5 ? 'Epic' : 'Rare'; }
-     
-    else if (type === 'mythic') { cost = 1000; minRarity = Math.random() > 0.3 ? 'Legendary' : 'Epic'; }
+    const { cost, minRarity } = getChestConfig(type);
 
     if (await deductCoins(cost)) {
       setOpeningBox(type);
@@ -401,6 +524,11 @@ export const Dashboard = () => {
               <span className="hero-date"> · {new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             </span>
             <h1 className="hero-name">{user.username}</h1>
+            {selectedTitle && (
+              <span className="hero-title">
+                <Sparkles size={12} /> {selectedTitle}
+              </span>
+            )}
             <div className="hero-badges">
               <span className="hero-badge">{t('dashboard.prestigeRanks.' + prestige.name, prestige.name)}</span>
               {(user.achievements || []).length > 0 && (
@@ -486,55 +614,81 @@ export const Dashboard = () => {
         </div>
       </header>
 
-      {showAvatarPicker && (
-        <section className="animate-fade-in card dashboard-full" style={{ padding: '16px', marginBottom: '20px' }}>
-          <h3 style={{ fontSize: '15px', marginBottom: '12px', color: 'var(--text-secondary)' }}>{t('dashboard.heroIcon')}</h3>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
-            {AVATARS.map(avatar => {
-              const Icon = avatar.icon;
-              const isSelected = avatar.id === currentIconId;
-              return (
-                <button
-                  key={avatar.id}
-                  onClick={() => { updateProfile({ heroIcon: avatar.id }); toast({ text: t('dashboard.avatarChanged'), tone: 'success' }); }}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: isSelected ? 'var(--accent-soft)' : 'var(--surface-hover)', border: isSelected ? '1px solid var(--accent-border)' : '1px solid transparent', borderRadius: '10px', cursor: 'pointer', transition: '0.2s all' }}
-                >
-                  <Icon size={24} color={isSelected ? 'var(--accent)' : 'var(--text-muted)'} />
-                </button>
-              );
-            })}
-          </div>
+      <TodayOverview className="dashboard-full" />
 
-          <h3 style={{ fontSize: '15px', marginBottom: '10px', color: 'var(--text-secondary)' }}>{t('dashboard.borderColor')}</h3>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            {AVATAR_COLORS.map(col => {
-              const isSelected = (user.heroColor || 'magma') === col.id;
-              return (
-                <button
-                  key={col.id}
-                  title={t('dashboard.colorNames.' + col.id, col.label)}
-                  onClick={() => { updateProfile({ heroColor: col.id }); toast({ text: t('dashboard.colorChanged'), tone: 'success' }); }}
-                  style={{
-                    width: '36px', height: '36px', borderRadius: '50%',
-                    background: col.value,
-                    border: isSelected ? '2px solid var(--text)' : '2px solid transparent',
-                    boxShadow: 'none',
-                    cursor: 'pointer',
-                    transform: isSelected ? 'scale(1.1)' : 'scale(1)',
-                    transition: '0.15s all'
-                  }}
-                />
-              );
-            })}
+      {coachContext && <CoachCard context={coachContext} />}
+
+      <Modal
+        open={showAvatarPicker}
+        onClose={() => setShowAvatarPicker(false)}
+        label={t('dashboard.heroIcon')}
+        cardStyle={{ padding: '22px', width: '100%', maxWidth: '430px' }}
+      >
+        <div className="avatar-modal-head">
+          <div>
+            <span className="eyebrow">{t('dashboard.personalization')}</span>
+            <h3>{t('dashboard.heroIcon')}</h3>
           </div>
-          <button
-            onClick={() => setShowAvatarPicker(false)}
-            style={{ fontSize: '12px', color: 'var(--text-muted)', background: 'transparent', border: 'none', cursor: 'pointer', padding: '4px 0' }}
-          >
-            {t('dashboard.closeBtn')}
+          <button type="button" className="avatar-modal-close" onClick={() => setShowAvatarPicker(false)} aria-label={t('common.close')}>
+            <X size={17} />
           </button>
-        </section>
-      )}
+        </div>
+
+        <div className="avatar-preview" style={{ borderColor: currentAvatarColor }}>
+          <CurrentIconNode size={44} color={currentAvatarColor} />
+          <span>{user.username}</span>
+          {selectedTitle && <em>{selectedTitle}</em>}
+        </div>
+
+        <div className="avatar-grid">
+          {AVATARS.map(avatar => {
+            const Icon = avatar.icon;
+            const isSelected = avatar.id === currentIconId;
+            return (
+              <button
+                key={avatar.id}
+                type="button"
+                className={`avatar-choice${isSelected ? ' is-selected' : ''}`}
+                aria-pressed={isSelected}
+                onClick={async () => {
+                  await updateProfile({ heroIcon: avatar.id });
+                  toast({ text: t('dashboard.avatarChanged'), tone: 'success' });
+                }}
+              >
+                <Icon size={24} color={isSelected ? 'var(--accent)' : 'var(--text-muted)'} />
+                {isSelected && <span className="avatar-choice-check"><Check size={12} /></span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="label avatar-color-label">{t('dashboard.borderColor')}</span>
+        <div className="avatar-colors">
+          {AVATAR_COLORS.map(col => {
+            const isSelected = (user.heroColor || 'magma') === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                className={`avatar-color${isSelected ? ' is-selected' : ''}`}
+                title={t('dashboard.colorNames.' + col.id, col.label)}
+                aria-pressed={isSelected}
+                onClick={async () => {
+                  await updateProfile({ heroColor: col.id });
+                  toast({ text: t('dashboard.colorChanged'), tone: 'success' });
+                }}
+                style={{ background: col.value }}
+              >
+                {isSelected && <Check size={14} />}
+              </button>
+            );
+          })}
+        </div>
+
+        <button type="button" className="btn btn-primary avatar-done" onClick={() => setShowAvatarPicker(false)}>
+          {t('dashboard.closeBtn')}
+        </button>
+      </Modal>
 
       {!onboarding && (
         <section className="card dashboard-full animate-fade-in" style={{ padding: '18px', marginBottom: '20px', border: '1px solid var(--accent-border)' }}>
@@ -595,6 +749,38 @@ export const Dashboard = () => {
         )}
         {!nextMilestone && <p style={{ fontSize: '12px', color: 'var(--accent)', marginTop: '4px' }}>{t('dashboard.streakGoalAllDone')}</p>}
       </section>
+      )}
+
+      {/* ——— DAILY BONUS ——— */}
+      {!layout.hidden.includes('daily') && (
+        <DailyBonusCard
+          className={wideSections.has('daily') ? 'dashboard-full' : ''}
+          order={sectionOrder('daily')}
+        />
+      )}
+
+      {/* ——— WEEKLY QUESTS ——— */}
+      {!layout.hidden.includes('quests') && (
+        <QuestCard
+          className={wideSections.has('quests') ? 'dashboard-full' : ''}
+          order={sectionOrder('quests')}
+        />
+      )}
+
+      {/* ——— SEASON PASS ——— */}
+      {!layout.hidden.includes('season') && (
+        <SeasonPassCard
+          className={wideSections.has('season') ? 'dashboard-full' : ''}
+          order={sectionOrder('season')}
+        />
+      )}
+
+      {/* ——— GUILD ——— */}
+      {!layout.hidden.includes('guild') && (
+        <GuildCard
+          className={wideSections.has('guild') ? 'dashboard-full' : ''}
+          order={sectionOrder('guild')}
+        />
       )}
 
       {/* ——— VITAL STATS ——— */}
@@ -737,6 +923,59 @@ export const Dashboard = () => {
               </div>
             </div>
 
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <span className="label" style={{ marginBottom: '8px' }}>{t('legal.documents')}</span>
+              <LegalLinks compact />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ marginTop: '10px', padding: '6px 0', fontSize: '11px' }}
+                onClick={() => { setShowSettings(false); openCookieSettings(); }}
+              >
+                {t('legal.manageCookies')}
+              </button>
+            </div>
+
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <span className="label" style={{ marginBottom: '8px' }}>{t('dashboard.remindersTitle')}</span>
+              <label className="settings-check">
+                <input
+                  type="checkbox"
+                  checked={reminders.enabled}
+                  onChange={event => {
+                    if (event.target.checked && notifyPermission !== 'granted') {
+                      void enableNotifications();
+                    } else {
+                      updateReminders({ enabled: event.target.checked });
+                    }
+                  }}
+                />
+                <span>{t('dashboard.remindersEnable')}</span>
+              </label>
+              <div className="settings-reminder-row">
+                <label htmlFor="reminder-time">{t('dashboard.reminderTime')}</label>
+                <input
+                  id="reminder-time"
+                  type="time"
+                  value={reminders.time}
+                  onChange={event => updateReminders({ time: event.target.value })}
+                />
+              </div>
+              <label className="settings-check">
+                <input
+                  type="checkbox"
+                  checked={reminders.rest}
+                  onChange={event => updateReminders({ rest: event.target.checked })}
+                />
+                <span>{t('dashboard.reminderRest')}</span>
+              </label>
+              <p className="settings-note">
+                {notificationSupported()
+                  ? t('dashboard.remindersNote')
+                  : t('dashboard.remindersUnsupported')}
+              </p>
+            </div>
+
             <div style={{ marginTop: '24px', paddingTop: '18px', borderTop: '1px solid var(--border)' }}>
               <span className="label" style={{ marginBottom: '8px', color: 'var(--danger)' }}>{t('dashboard.dangerZone')}</span>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: '12px' }}>
@@ -756,15 +995,41 @@ export const Dashboard = () => {
       {/* ——— ACHIEVEMENTS ——— */}
       {!layout.hidden.includes('achievements') && (
       <section className={sectionClass('achievements')} style={{ padding: '20px', marginBottom: '20px', order: sectionOrder('achievements') }}>
-        <h3 style={{ fontSize: '17px', marginBottom: '12px' }}>{t('dashboard.achievements')}</h3>
+        <div className="achv-head">
+          <h3 style={{ fontSize: '17px', margin: 0 }}>{t('dashboard.achievements')}</h3>
+          <span className="game-badge">
+            <Award size={12} /> {(user.achievements || []).length}/{ACHIEVEMENTS.length}
+          </span>
+        </div>
         {(user.achievements || []).length > 0 ? (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {(user.achievements || []).map((id, index) => (
-              <div key={index} className="card" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Award size={18} color="var(--accent)" />
-                <span style={{ fontSize: '13px', fontWeight: 600 }}>{ACHIEVEMENT_LABELS[id]?.[lang === 'en' ? 'en' : 'pl'] ?? id}</span>
-              </div>
-            ))}
+          <div className="achv-list">
+            {sortAchievements(Array.from(new Set(user.achievements || []))).map(id => {
+              const achievement = getAchievement(id);
+              const color = achievementRarityColor(achievement?.rarity ?? 'Common');
+              const label = achievement?.label[lang === 'en' ? 'en' : 'pl'] ?? ACHIEVEMENT_LABELS[id]?.[lang === 'en' ? 'en' : 'pl'] ?? id;
+              const title = achievement?.title ? achievement.title[lang === 'en' ? 'en' : 'pl'] : null;
+              const isSelected = gamification.title === id;
+              return (
+                <div key={id} className={`achv-row${isSelected ? ' is-selected' : ''}`} style={{ borderColor: `${color}55` }}>
+                  <span className="achv-dot" style={{ background: color }} aria-hidden="true" />
+                  <div className="achv-copy">
+                    <strong>{label}</strong>
+                    <span>{achievement?.desc[lang === 'en' ? 'en' : 'pl'] ?? ''}</span>
+                  </div>
+                  {title && (
+                    <button
+                      type="button"
+                      className={`achv-title-btn${isSelected ? ' is-active' : ''}`}
+                      onClick={() => void setPlayerTitle(isSelected ? null : id)}
+                      title={title}
+                    >
+                      {isSelected ? <Check size={12} /> : <Sparkles size={12} />}
+                      {title}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '18px 8px', textAlign: 'center' }}>
@@ -777,83 +1042,153 @@ export const Dashboard = () => {
 
       {/* ——— EQUIPMENT ——— */}
       {!layout.hidden.includes('equipment') && (
-      <section className="dashboard-full" style={{ marginBottom: '20px', order: sectionOrder('equipment') }}>
-        <h3 style={{ fontSize: '17px', marginBottom: '14px' }}>{t('dashboard.combatEquip')}</h3>
+      <section className="dashboard-full equipment-section" style={{ order: sectionOrder('equipment') }}>
+        <div className="equipment-head">
+          <div>
+            <span className="eyebrow">{t('dashboard.combatEquip')}</span>
+            <h3>{lang === 'pl' ? 'Twój zestaw bojowy' : 'Your combat loadout'}</h3>
+            <p>{lang === 'pl' ? 'Zakładaj przedmioty, porównuj bonusy i buduj postać pod swój styl gry.' : 'Equip items, compare bonuses and build a character around your playstyle.'}</p>
+          </div>
+          <span className="equipment-bonus-badge" title={t('gamification.equipmentBonusHint')}>
+            <Zap size={13} /> +{equipmentBonus.xpPercent}% EXP · {equipmentBonus.lootChancePercent}% {t('gamification.lootShort')}
+          </span>
+        </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(88px, 1fr))', gap: '8px', marginBottom: '14px' }}>
+        <div className="equipment-summary">
+          <span><Package size={13} /> {equippedCount}/3 {lang === 'pl' ? 'sloty' : 'slots'}</span>
+          <span><Zap size={13} /> +{equippedPower} {lang === 'pl' ? 'pkt. bonusu' : 'bonus pts'}</span>
+          <span><Award size={13} /> {equippedCount > 0 ? t(`dashboard.rarity.${bestRarity}`) : (lang === 'pl' ? 'Brak rangi' : 'No rarity')}</span>
+          <span><Coins size={13} /> {(user.coins || 0).toLocaleString()}</span>
+        </div>
+
+        <div className="equipment-loadout">
           {(['weapon', 'armor', 'accessory'] as const).map(slot => {
             const item = equipped[slot];
+            const SlotIcon = SLOT_ICONS[slot];
+            const color = item ? getRarityColor(item.rarity) : 'var(--border-strong)';
             return (
-              <div key={slot} className="card" style={{ padding: '12px', textAlign: 'center', border: item ? `1px solid ${getRarityColor(item.rarity)}` : '1px dashed var(--border-color)', position: 'relative' }}>
-                <p style={{ fontSize: '9px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '6px', letterSpacing: '0.5px' }}>{t('dashboard.slots.' + slot)}</p>
+              <article
+                key={slot}
+                className={`equipment-slot${item ? ' is-filled' : ''}`}
+                style={{ '--item-color': color } as CSSProperties}
+              >
+                <div className="equipment-slot-head">
+                  <span className="equipment-slot-icon"><SlotIcon size={18} /></span>
+                  <span className="equipment-slot-label">{t('dashboard.slots.' + slot)}</span>
+                  {item && <span className="equipment-rarity">{t('dashboard.rarity.' + item.rarity)}</span>}
+                </div>
                 {item ? (
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '11px', color: getRarityColor(item.rarity), marginBottom: '3px' }}>{translateItemName(item.name, lang)}</div>
-                    <div style={{ fontSize: '10px', color: 'var(--accent-base)', marginBottom: '8px' }}>+{item.statBoost.value} {t('dashboard.itemStats.' + item.statBoost.stat)}</div>
-                    <button
-                      onClick={() => setUnequipConfirm(slot)}
-                      style={{ fontSize: '9px', padding: '3px 8px', borderRadius: '6px', background: 'var(--danger-soft)', border: '1px solid rgba(239,68,68,0.28)', color: 'var(--danger)', cursor: 'pointer', width: '100%' }}
-                    >
+                  <>
+                    <strong className="equipment-slot-name">{translateItemName(item.name, lang)}</strong>
+                    <span className="equipment-slot-stat">+{item.statBoost.value} {t('dashboard.itemStats.' + item.statBoost.stat)}</span>
+                    <button type="button" className="equipment-remove" onClick={() => setUnequipConfirm(slot)}>
                       {t('dashboard.unequip')}
                     </button>
-                  </div>
+                  </>
                 ) : (
-                  <div style={{ padding: '8px 0', opacity: 0.3 }}>
-                    <Package size={22} style={{ margin: '0 auto' }} />
-                    <p style={{ fontSize: '9px', color: 'var(--text-muted)', marginTop: '4px' }}>{t('dashboard.emptySlot')}</p>
+                  <div className="equipment-empty">
+                    <Package size={24} />
+                    <strong>{t('dashboard.emptySlot')}</strong>
+                    <span>{lang === 'pl' ? 'Wybierz przedmiot z plecaka' : 'Choose an item from the backpack'}</span>
                   </div>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>
 
-        {/* ——— BACKPACK ——— */}
-        {inventory.length > 0 && (
-          <div className="card" style={{ padding: '16px', marginBottom: '16px' }}>
-            <h4 style={{ fontSize: '14px', marginBottom: '12px', color: 'var(--text-secondary)' }}>{t('dashboard.backpack')} ({inventory.length} {t('dashboard.itemsCount')})</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
-              {inventory.map(item => (
-                <div
-                  key={item.id}
-                  onClick={() => { equipItem(item.id, item.type); toast({ text: t('dashboard.itemEquippedToast').replace('{name}', translateItemName(item.name, lang)), tone: 'success' }); }}
-                  style={{ padding: '10px', background: 'var(--surface-hover)', borderRadius: '10px', border: `1px solid ${getRarityColor(item.rarity)}`, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '3px', transition: '0.2s' }}
+        <div className="card equipment-backpack">
+          <div className="equipment-backpack-head">
+            <div>
+              <span className="eyebrow">{t('dashboard.backpack')}</span>
+              <h4>{inventory.length} {t('dashboard.itemsCount')}</h4>
+            </div>
+            <div className="backpack-filters" role="group" aria-label={lang === 'pl' ? 'Filtr plecaka' : 'Backpack filter'}>
+              {([
+                ['all', lang === 'pl' ? 'Wszystko' : 'All'],
+                ['weapon', lang === 'pl' ? 'Broń' : 'Weapon'],
+                ['armor', lang === 'pl' ? 'Pancerz' : 'Armor'],
+                ['accessory', lang === 'pl' ? 'Akcesoria' : 'Accessories'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`backpack-filter${inventoryFilter === value ? ' is-active' : ''}`}
+                  onClick={() => setInventoryFilter(value)}
+                  aria-pressed={inventoryFilter === value}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '9px', fontWeight: 700, color: getRarityColor(item.rarity), textTransform: 'uppercase' }}>{t('dashboard.rarity.' + item.rarity)}</span>
-                    <ChevronRight size={12} color="var(--text-muted)" />
-                  </div>
-                  <div style={{ fontWeight: 700, fontSize: '12px', color: 'var(--text-primary)' }}>{translateItemName(item.name, lang)}</div>
-                  <div style={{ fontSize: '11px', color: 'var(--accent-base)' }}>+{item.statBoost.value} {t('dashboard.itemStats.' + item.statBoost.stat)}</div>
-                  <div style={{ fontSize: '9px', color: 'var(--text-muted)', marginTop: '2px' }}>{t('dashboard.lootClickToEquip')}</div>
-                </div>
+                  {label}
+                </button>
               ))}
             </div>
           </div>
-        )}
 
-        {/* ——— SHOP ——— */}
-        <div className="card" style={{ padding: '18px' }}>
-          <h4 style={{ fontSize: '15px', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <ShoppingBag size={16} color="var(--accent)" /> {t('dashboard.shop')}
-          </h4>
-          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: '1.4' }}>
-            {t('dashboard.shopDesc')}
-          </p>
+          {filteredInventory.length > 0 ? (
+            <div className="backpack-grid">
+              {filteredInventory.map(item => {
+                const ItemIcon = SLOT_ICONS[item.type];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="backpack-item"
+                    onClick={() => {
+                      equipItem(item.id, item.type);
+                      toast({ text: t('dashboard.itemEquippedToast').replace('{name}', translateItemName(item.name, lang)), tone: 'success' });
+                    }}
+                    style={{ '--item-color': getRarityColor(item.rarity) } as CSSProperties}
+                    aria-label={`${translateItemName(item.name, lang)}, ${t('dashboard.rarity.' + item.rarity)}, ${lang === 'pl' ? 'Załóż' : 'Equip'}`}
+                  >
+                    <span className="backpack-item-icon"><ItemIcon size={18} /></span>
+                    <span className="backpack-item-copy">
+                      <em>{t('dashboard.rarity.' + item.rarity)}</em>
+                      <strong>{translateItemName(item.name, lang)}</strong>
+                      <small>+{item.statBoost.value} {t('dashboard.itemStats.' + item.statBoost.stat)}</small>
+                    </span>
+                    <span className="backpack-equip">
+                      {lang === 'pl' ? 'Załóż' : 'Equip'} <ChevronRight size={13} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="backpack-empty">
+              <Package size={28} />
+              <strong>{inventory.length === 0
+                ? (lang === 'pl' ? 'Plecak jest pusty' : 'Your backpack is empty')
+                : (lang === 'pl' ? 'Brak przedmiotów w tej kategorii' : 'No items in this category')}</strong>
+              <span>{inventory.length === 0
+                ? (lang === 'pl' ? 'Otwórz skrzynię poniżej, aby zdobyć pierwszy ekwipunek.' : 'Open a chest below to get your first item.')
+                : (lang === 'pl' ? 'Zmień filtr, aby zobaczyć pozostałe przedmioty.' : 'Change the filter to see the rest of your items.')}</span>
+            </div>
+          )}
+        </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button className="btn btn-secondary" onClick={() => handleBuyBox('basic')} style={{ justifyContent: 'space-between', padding: '12px 16px' }}>
-              <span>{t('dashboard.chestBiedak')}</span>
-              <span style={{ color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '13px' }}><Coins size={13} /> 50</span>
-            </button>
-            <button className="btn btn-secondary" onClick={() => handleBuyBox('gladiator')} style={{ justifyContent: 'space-between', padding: '12px 16px' }}>
-              <span>{t('dashboard.chestGladiator')}</span>
-              <span style={{ color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '13px' }}><Coins size={13} /> 200</span>
-            </button>
-            <button className="btn btn-secondary" onClick={() => handleBuyBox('mythic')} style={{ justifyContent: 'space-between', padding: '12px 16px' }}>
-              <span>{t('dashboard.chestMythic')}</span>
-              <span style={{ color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '13px' }}><Coins size={13} /> 1000</span>
-            </button>
+        <div className="card equipment-shop">
+          <div className="equipment-shop-head">
+            <div>
+              <span className="eyebrow">{t('dashboard.shop')}</span>
+              <h4><ShoppingBag size={16} /> {lang === 'pl' ? 'Skrzynie bojowe' : 'Combat chests'}</h4>
+              <p>{t('dashboard.shopDesc')}</p>
+            </div>
+          </div>
+          <div className="chest-grid">
+            {([
+              ['basic', 'dashboard.chestBiedak', 50, lang === 'pl' ? 'Szansa na Common lub Rare' : 'Chance for Common or Rare'],
+              ['gladiator', 'dashboard.chestGladiator', 200, lang === 'pl' ? 'Gwarancja Rare lub lepszy' : 'Guaranteed Rare or better'],
+              ['mythic', 'dashboard.chestMythic', 1000, lang === 'pl' ? 'Szansa na Legendary' : 'Chance for Legendary'],
+            ] as const).map(([type, nameKey, cost, desc]) => (
+              <button key={type} type="button" className="chest-card" onClick={() => void handleBuyBox(type)}>
+                <span className="chest-icon"><Gift size={20} /></span>
+                <strong>{t(nameKey)}</strong>
+                <small>{desc}</small>
+                <span className="chest-card-foot">
+                  <span><Coins size={12} /> {cost}</span>
+                  <em>{lang === 'pl' ? 'Otwórz' : 'Open'} <ChevronRight size={12} /></em>
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       </section>
@@ -912,6 +1247,23 @@ export const Dashboard = () => {
           <button type="button" className="layout-editor-close" onClick={() => setShowCustomize(false)} aria-label={t('common.close')}>
             <X size={18} />
           </button>
+        </div>
+
+        <div className="layout-presets" role="group" aria-label={t('dashboard.presets')}>
+          <span className="layout-presets-label">{t('dashboard.presets')}</span>
+          {LAYOUT_PRESETS.map(preset => {
+            const Icon = preset.icon;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className="layout-preset"
+                onClick={() => void saveDashboardLayout({ ...layout, hidden: preset.hidden })}
+              >
+                <Icon size={14} /> {t(preset.labelKey)}
+              </button>
+            );
+          })}
         </div>
 
         <ul className="layout-list">

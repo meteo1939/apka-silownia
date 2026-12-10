@@ -4,6 +4,8 @@ import {
   normalizeDashboardLayout,
   type DashboardLayout,
 } from './dashboardLayout';
+import { normalizeGamification } from './gamification/gamification';
+import type { GamificationState } from './gamification/types';
 
 export type WorkoutGoal = 'mass' | 'cut' | 'maintain';
 export type WorkoutLevel = 'beginner' | 'intermediate' | 'advanced';
@@ -442,12 +444,14 @@ export interface UserMeta {
   onboarding: OnboardingData | null;
   bodyWeightLog: BodyWeightEntry[];
   dashboardLayout: DashboardLayout;
+  gamification: GamificationState;
 }
 
 const emptyUserMeta = (): UserMeta => ({
   onboarding: null,
   bodyWeightLog: [],
   dashboardLayout: { ...DEFAULT_DASHBOARD_LAYOUT, order: [...DEFAULT_DASHBOARD_LAYOUT.order] },
+  gamification: normalizeGamification(null),
 });
 
 export const loadUserMeta = async (userId: string): Promise<UserMeta> => {
@@ -460,7 +464,8 @@ export const loadUserMeta = async (userId: string): Promise<UserMeta> => {
     const remoteWeights = normalizeBodyWeightLog(metadata.body_weight_log);
     const bodyWeightLog = remoteWeights.length ? remoteWeights : cached.bodyWeightLog;
     const dashboardLayout = normalizeDashboardLayout(metadata.dashboard_layout ?? cached.dashboardLayout);
-    const result = { onboarding, bodyWeightLog, dashboardLayout };
+    const gamification = normalizeGamification(metadata.gamification ?? cached.gamification);
+    const result = { onboarding, bodyWeightLog, dashboardLayout, gamification };
     writeJSON(metaCacheKey(userId), result);
     return result;
   } catch {
@@ -468,13 +473,19 @@ export const loadUserMeta = async (userId: string): Promise<UserMeta> => {
       onboarding: cached.onboarding ?? null,
       bodyWeightLog: cached.bodyWeightLog ?? [],
       dashboardLayout: normalizeDashboardLayout(cached.dashboardLayout),
+      gamification: normalizeGamification(cached.gamification),
     };
   }
 };
 
 export const saveUserMeta = async (
   userId: string,
-  data: { onboarding?: OnboardingData | null; body_weight_log?: BodyWeightEntry[]; dashboard_layout?: DashboardLayout }
+  data: {
+    onboarding?: OnboardingData | null;
+    body_weight_log?: BodyWeightEntry[];
+    dashboard_layout?: DashboardLayout;
+    gamification?: GamificationState;
+  }
 ): Promise<boolean> => {
   const cached = readJSON<UserMeta>(metaCacheKey(userId), emptyUserMeta());
   writeJSON(metaCacheKey(userId), {
@@ -483,6 +494,9 @@ export const saveUserMeta = async (
     dashboardLayout: data.dashboard_layout !== undefined
       ? normalizeDashboardLayout(data.dashboard_layout)
       : normalizeDashboardLayout(cached.dashboardLayout),
+    gamification: data.gamification !== undefined
+      ? normalizeGamification(data.gamification)
+      : normalizeGamification(cached.gamification),
   });
 
   try {

@@ -44,6 +44,8 @@ export const Navigation = () => {
                   to={item.path}
                   className={`nav-link${active ? ' is-active' : ''}`}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={t(item.key)}
+                  title={t(item.key)}
                 >
                   <Icon size={15} />
                   <span>{t(item.key)}</span>

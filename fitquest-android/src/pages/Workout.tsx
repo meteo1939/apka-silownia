@@ -18,8 +18,19 @@ import {
 } from 'lucide-react';
 import { useAuthStore, generateRandomItem } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
+import { PlanSuggestCard } from '../components/PlanSuggestCard';
+import { WeeklyPlanCard } from '../components/WeeklyPlanCard';
 import { useTranslation, translateExerciseName, translateExerciseDesc, translateItemName } from '../lib/translations';
 import { pluralize } from '../lib/plural';
+import { EXERCISE_DB } from '../lib/exercises';
+import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
+import type { WorkoutPlanSuggestion } from '../lib/coach/planTypes';
+import { getEquipmentBonus, rollWorkoutLoot } from '../lib/gamification/equipmentBonuses';
+import { getSeasonState } from '../lib/gamification/season';
+import { SUGGESTED_PLAN_ID, getWeekQuestStatus } from '../lib/gamification/quests';
+import { getAchievement } from '../lib/gamification/achievements';
+import { emptyWeeklyPlan, loadWeeklyPlan, saveWeeklyPlan, type WeeklyPlan } from '../lib/weeklyPlan';
+import { notifyRestFinished } from '../lib/reminders';
 import {
   clearActiveWorkout,
   computeSessionStats,
@@ -34,43 +45,6 @@ import {
   type WorkoutPr,
   type WorkoutSetLog,
 } from '../lib/workoutStorage';
-
-const EXERCISE_DB = [
-  // Klatka piersiowa
-  { name: 'Wyciskanie sztangi leżąc', muscle: 'Chest', desc: 'Klasyczne ćwiczenie budujące siłę i masę klatki piersiowej.' },
-  { name: 'Pompki klasyczne', muscle: 'Chest', desc: 'Podstawowe ćwiczenie kalisteniczne angażujące klatkę piersiową i tricepsy.' },
-  { name: 'Rozpiętki z hantlami', muscle: 'Chest', desc: 'Izolowane ćwiczenie rozciągające włókna mięśniowe klatki piersiowej.' },
-  { name: 'Wyciskanie hantli na skosie dodatnim', muscle: 'Chest', desc: 'Kładzie nacisk na górną część mięśni piersiowych.' },
-
-  // Plecy
-  { name: 'Podciąganie na drążku', muscle: 'Back', desc: 'Królewskie ćwiczenie na szerokość pleców (najszerszy grzbietu).' },
-  { name: 'Wiosłowanie sztangą w opadzie', muscle: 'Back', desc: 'Doskonałe ćwiczenie budujące grubość i gęstość pleców.' },
-  { name: 'Ściąganie drążka wyciągu górnego', muscle: 'Back', desc: 'Świetna alternatywa dla podciągania, pozwalająca kontrolować ciężar.' },
-  { name: 'Martwy ciąg klasyczny', muscle: 'Back', desc: 'Złożone ćwiczenie angażujące cały tył ciała, prostowniki grzbietu oraz pośladki.' },
-
-  // Nogi
-  { name: 'Przysiad ze sztangą', muscle: 'Legs', desc: 'Fundament treningu nóg, buduje uda (czworogłowe) oraz pośladki.' },
-  { name: 'Martwy ciąg rumuński', muscle: 'Legs', desc: 'Skupia się na tylnej taśmie ud (dwugłowe) oraz pośladkach.' },
-  { name: 'Wypychanie ciężaru na suwnicy', muscle: 'Legs', desc: 'Bezpieczne wyciskanie nogami pozwalające przetrenować uda bez obciążania kręgosłupa.' },
-  { name: 'Wspięcia na palce stojąc', muscle: 'Legs', desc: 'Ćwiczenie izolowane na rozwój mięśni łydek.' },
-
-  // Ramiona
-  { name: 'Uginanie przedramion z hantlami', muscle: 'Arms', desc: 'Podstawowe ćwiczenie na rozwój bicepsów z supinacją nadgarstka.' },
-  { name: 'Prostowanie ramion na wyciągu (triceps)', muscle: 'Arms', desc: 'Izolowane ćwiczenie angażujące głowę boczną i przyśrodkową tricepsa.' },
-  { name: 'Uginanie młotkowe z hantlami', muscle: 'Arms', desc: 'Angażuje biceps oraz mięsień ramienno-promieniowy przedramienia.' },
-  { name: 'Wyciskanie francuskie', muscle: 'Arms', desc: 'Jedno z najlepszych ćwiczeń na masę tricepsów (tzw. skull crusher).' },
-
-  // Barki
-  { name: 'Wyciskanie żołnierskie', muscle: 'Shoulders', desc: 'Złożone ćwiczenie budujące potężne, silne obręcze barkowe.' },
-  { name: 'Wznosy hantli bokiem', muscle: 'Shoulders', desc: 'Izoluje boczny akton barku, dając efekt szerokich ramion.' },
-  { name: 'Wznosy hantli w opadzie tułowia', muscle: 'Shoulders', desc: 'Angażuje tylny akton barku, poprawiając postawę.' },
-  { name: 'Face Pulls', muscle: 'Shoulders', desc: 'Doskonałe ćwiczenie na zdrowie barków i wzmocnienie tyłu barku na wyciągu.' },
-
-  // Brzuch
-  { name: 'Skłony tułowia (brzuszki)', muscle: 'Core', desc: 'Podstawowe ćwiczenie wzmacniające mięsień prosty brzucha.' },
-  { name: 'Plank (Deska)', muscle: 'Core', desc: 'Izometryczne ćwiczenie stabilizujące głębokie mięśnie brzucha i korpusu.' },
-  { name: 'Wznosy nóg w zwisie', muscle: 'Core', desc: 'Wymagające ćwiczenie silnie angażujące dolne partie brzucha.' },
-];
 
 const WORKOUT_PLANS = [
   { id: 'fbw', level: 'Początkujący', days: 3 },
@@ -133,12 +107,18 @@ const MUSCLE_TABS = ['All', 'Chest', 'Back', 'Legs', 'Arms', 'Shoulders', 'Core'
 
 interface WorkoutResult {
   exp: number;
+  bonusXp: number;
+  bonusPercent: number;
   muscles: string[];
   volume: number;
   sets: number;
   duration: number;
   prs: WorkoutPr[];
   loot: { name: string; stat: string; value: number; rarity: string } | null;
+  achievements: string[];
+  titles: string[];
+  quests: { id: string; label: string; coins: number; xp: number }[];
+  season: { level: number; xp: number; xpForNextLevel: number; xpIntoLevel: number };
 }
 
 const uid = (prefix: string) => `${prefix}_${crypto.randomUUID()}`;
@@ -188,9 +168,15 @@ export const Workout = () => {
   const deleteWorkoutAction = useAuthStore(state => state.deleteWorkout);
   const lootItem = useAuthStore(state => state.lootItem);
   const onboarding = useAuthStore(state => state.onboarding);
+  const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
+  const gamification = useAuthStore(state => state.gamification);
+  const syncAchievements = useAuthStore(state => state.syncAchievements);
 
   const [active, setActive] = useState<ActiveWorkout | null>(() => (
     user ? readActiveWorkout(user.id) : null
+  ));
+  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlan>(() => (
+    user ? loadWeeklyPlan(user.id) : emptyWeeklyPlan()
   ));
   const [now, setNow] = useState(() => Date.now());
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
@@ -213,6 +199,7 @@ export const Workout = () => {
   const [result, setResult] = useState<WorkoutResult | null>(null);
   const [notice, setNotice] = useState('');
   const startedFromRoute = useRef(false);
+  const suggestedMuscle = (location.state as { muscle?: string } | null)?.muscle ?? null;
 
   useEffect(() => {
     if (!finishOpen && !cancelOpen && !deleteTarget && !result) return;
@@ -259,8 +246,11 @@ export const Workout = () => {
   const restProgress = restEndsAt ? Math.min(100, Math.max(0, (restLeft / Math.max(restLength, 1)) * 100)) : 0;
 
   useEffect(() => {
-    if (restEndsAt && restLeft <= 0) setRestEndsAt(null);
-  }, [restEndsAt, restLeft]);
+    if (restEndsAt && restLeft <= 0) {
+      notifyRestFinished(user?.id);
+      setRestEndsAt(null);
+    }
+  }, [restEndsAt, restLeft, user?.id]);
 
   const stats = useMemo(() => (
     active ? computeSessionStats(active.exercises, history) : null
@@ -276,6 +266,18 @@ export const Workout = () => {
       return acc;
     }, { sessions: 0, volume: 0 });
   }, [history]);
+
+  const coachContext = useMemo(() => (
+    user
+      ? buildCoachContext({
+          user,
+          workoutLogs: history,
+          onboarding,
+          bodyWeightLog,
+          locale: coachLocaleFromLanguage(lang),
+        })
+      : null
+  ), [user, history, onboarding, bodyWeightLog, lang]);
 
   const buildExercise = (name: string, muscle: string, targetReps: number, setCount: number): WorkoutExerciseLog => {
     const last = getLastExerciseRecord(history, name);
@@ -305,6 +307,30 @@ export const Workout = () => {
       planId,
       startedAt: new Date().toISOString(),
       exercises: template.map(exercise => buildExercise(exercise.name, exercise.muscle, exercise.reps, exercise.sets)),
+      notes: '',
+    };
+    setActive(next);
+    setNow(Date.now());
+    setRestEndsAt(null);
+    setShowPicker(false);
+    writeActiveWorkout(user.id, next);
+  };
+
+  const changeWeeklyPlan = (next: WeeklyPlan) => {
+    setWeeklyPlan(next);
+    if (user) saveWeeklyPlan(user.id, next);
+  };
+
+  const startCustomPlan = (plan: WorkoutPlanSuggestion) => {
+    if (!user) return;
+    const next: ActiveWorkout = {
+      id: crypto.randomUUID(),
+      name: plan.title,
+      planId: SUGGESTED_PLAN_ID,
+      startedAt: new Date().toISOString(),
+      exercises: plan.exercises.map(exercise => (
+        buildExercise(exercise.name, exercise.muscle, exercise.reps, exercise.sets)
+      )),
       notes: '',
     };
     setActive(next);
@@ -422,6 +448,18 @@ export const Workout = () => {
   const finishWorkout = async () => {
     if (!active || !stats || !user || saving) return;
     setSaving(true);
+    const questLocale = lang === 'en' ? 'en' : 'pl';
+    const equipmentBonus = getEquipmentBonus(user.equipped);
+    const bonusXp = Math.round((stats.expGained * equipmentBonus.xpPercent) / 100);
+
+    const questsBefore = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      history,
+      gamification.quests.claimed,
+      user.streak,
+      questLocale
+    );
+
     const completedAt = new Date().toISOString();
     const workout: WorkoutLog = {
       id: active.id,
@@ -436,7 +474,7 @@ export const Workout = () => {
       rpe: sessionRpe,
       totalVolume: stats.totalVolume,
       totalSets: stats.totalSets,
-      expGained: stats.expGained,
+      expGained: stats.expGained + bonusXp,
       prs: stats.prs,
     };
 
@@ -453,9 +491,33 @@ export const Workout = () => {
       setNotice(t('workout.savedOffline'));
     }
 
+    const earnedAchievements = saved.pendingSync ? [] : await syncAchievements();
+    const titles = earnedAchievements
+      .map(id => getAchievement(id)?.title?.[lang === 'en' ? 'en' : 'pl'])
+      .filter((title): title is string => Boolean(title));
+
+    const logsAfter = [saved, ...history];
+    const questsAfter = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      logsAfter,
+      gamification.quests.claimed,
+      user.streak,
+      questLocale
+    );
+    const completedQuests = questsAfter
+      .filter((status, index) => status.done && !questsBefore[index]?.done)
+      .map(status => ({
+        id: status.quest.id,
+        label: status.quest.label[questLocale],
+        coins: status.quest.coins,
+        xp: status.quest.xp,
+      }));
+    const seasonAfter = getSeasonState(logsAfter, gamification.season);
+
     let loot: WorkoutResult['loot'] = null;
-    if (Math.random() < 0.3) {
-      const item = generateRandomItem();
+    const roll = rollWorkoutLoot(equipmentBonus);
+    if (roll.hit) {
+      const item = generateRandomItem(roll.forcedRarity);
       await lootItem(item);
       loot = {
         name: item.name,
@@ -472,12 +534,23 @@ export const Workout = () => {
     setActive(null);
     setResult({
       exp: saved.expGained,
+      bonusXp,
+      bonusPercent: equipmentBonus.xpPercent,
       muscles: saved.muscles,
       volume: saved.totalVolume,
       sets: saved.totalSets,
       duration: saved.durationSec,
       prs: saved.prs,
       loot,
+      achievements: earnedAchievements,
+      titles,
+      quests: completedQuests,
+      season: {
+        level: seasonAfter.level,
+        xp: seasonAfter.xp,
+        xpForNextLevel: seasonAfter.xpForNextLevel,
+        xpIntoLevel: seasonAfter.xpIntoLevel,
+      },
     });
   };
 
@@ -511,10 +584,10 @@ export const Workout = () => {
 
   const getRarityColor = (rarity: string) => {
     switch (rarity) {
-      case 'Legendary': return '#d4ff3f';
-      case 'Epic': return '#e6e6e6';
-      case 'Rare': return '#888888';
-      default: return '#5a5a5a';
+      case 'Legendary': return '#c0a878';
+      case 'Epic': return '#c2c7ce';
+      case 'Rare': return '#8b9bab';
+      default: return '#6f767e';
     }
   };
 
@@ -720,6 +793,21 @@ export const Workout = () => {
 
         {!active && (
           <>
+            {user && (
+              <PlanSuggestCard
+                user={user}
+                coachContext={coachContext}
+                onStart={startCustomPlan}
+                suggestedMuscle={suggestedMuscle}
+              />
+            )}
+
+            <WeeklyPlanCard
+              plan={weeklyPlan}
+              onChange={changeWeeklyPlan}
+              onStart={startFromPlan}
+            />
+
             {onboarding && (
               <section className="card" style={{ padding: 16, marginBottom: 18, border: '1px solid var(--accent-border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -1032,7 +1120,7 @@ export const Workout = () => {
       </div>
 
       {restEndsAt && (
-        <div className="rest-bar" role="status" aria-live="polite">
+        <div className={`rest-bar${restLeft <= 10 ? ' is-low' : ''}`} role="status" aria-live="polite">
           <div className="rest-bar-top">
             <div>
               <div className="rest-bar-label">{t('workout.restTimer')}</div>
@@ -1220,6 +1308,14 @@ export const Workout = () => {
               <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--accent)' }}>+{result.exp} EXP</span>
             </div>
 
+            {result.bonusXp > 0 && (
+              <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '-6px 0 10px' }}>
+                {t('workout.expBonus')
+                  .replace('{bonus}', String(result.bonusXp))
+                  .replace('{percent}', String(result.bonusPercent))}
+              </p>
+            )}
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
               <div className="progress-stat" style={{ padding: 10 }}><span>{t('workout.setsCount')}</span><strong style={{ fontSize: 18 }}>{result.sets}</strong></div>
               <div className="progress-stat" style={{ padding: 10 }}><span>{t('workout.volume')}</span><strong style={{ fontSize: 18 }}>{result.volume.toLocaleString(locale)}</strong></div>
@@ -1247,6 +1343,66 @@ export const Workout = () => {
                 ))}
               </div>
             )}
+
+            {result.quests.length > 0 && (
+              <div className="result-rewards" aria-label={t('gamification.questTitle')}>
+                <div className="label" style={{ marginBottom: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+                  <Check size={14} color="var(--accent)" /> {t('workout.questsCompleted')}
+                </div>
+                {result.quests.map(quest => (
+                  <div key={quest.id} className="result-reward-row">
+                    <span>{quest.label}</span>
+                    <span className="result-reward-value">
+                      +{quest.coins} {t('gamification.gold')} · +{quest.xp} EXP
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {result.achievements.length > 0 && (
+              <div className="result-rewards" aria-label={t('dashboard.achievements')}>
+                <div className="label" style={{ marginBottom: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+                  <Trophy size={14} color="var(--accent)" /> {t('workout.achievementsUnlocked')}
+                </div>
+                {result.achievements.map(id => {
+                  const achievement = getAchievement(id);
+                  return (
+                    <div key={id} className="result-reward-row">
+                      <span>{achievement?.label[lang === 'en' ? 'en' : 'pl'] ?? id}</span>
+                      <span className="result-reward-value">
+                        {t(`dashboard.rarity.${achievement?.rarity ?? 'Common'}`, achievement?.rarity ?? 'Common')}
+                      </span>
+                    </div>
+                  );
+                })}
+                {result.titles.length > 0 && (
+                  <p className="result-title-unlock">
+                    {t('workout.titleUnlocked')} {result.titles.join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="result-season">
+              <div className="result-season-head">
+                <span>{t('gamification.seasonShort')} {result.season.level}/30</span>
+                <span>
+                  {result.season.level >= 30
+                    ? 'MAX'
+                    : `${result.season.xpIntoLevel}/${result.season.xpForNextLevel} XP`}
+                </span>
+              </div>
+              <div className="result-season-bar">
+                <span
+                  style={{
+                    width: result.season.level >= 30
+                      ? '100%'
+                      : `${Math.min(100, Math.round((result.season.xpIntoLevel / Math.max(1, result.season.xpForNextLevel)) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
 
             {result.loot && (
               <div style={{

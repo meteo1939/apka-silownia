@@ -48,6 +48,28 @@ export const addMacros = (a: Macros, b: Macros): Macros => ({
   fat: a.fat + b.fat,
 });
 
+export interface MealMacroLike {
+  name: string;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
+
+/**
+ * Makra posiłku: dedykowane kolumny mają pierwszeństwo, a stare wiersze
+ * (i wpisy offline) czytamy z sufiksu w nazwie.
+ */
+export const mealMacros = (meal: MealMacroLike): Macros => {
+  if (
+    typeof meal.protein === 'number' &&
+    typeof meal.carbs === 'number' &&
+    typeof meal.fat === 'number'
+  ) {
+    return { protein: meal.protein, carbs: meal.carbs, fat: meal.fat };
+  }
+  return parseMacros(meal.name);
+};
+
 /** Formats the compact suffix used by quick-add and legacy meal rows. */
 export const macroSuffix = (macros: Macros): string => (
   `|P:${macros.protein}g,C:${macros.carbs}g,F:${macros.fat}g`
