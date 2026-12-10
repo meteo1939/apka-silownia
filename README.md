@@ -143,9 +143,12 @@ supabase/migrations/20261210131000_ai_quota_user_param.sql
 supabase/migrations/20261211090000_duels.sql
 supabase/migrations/20261211091000_duels_rls.sql
 supabase/migrations/20261211100000_reward_claims.sql
+supabase/migrations/20261211110000_arena_foundation.sql
+supabase/migrations/20261211111000_arena_battles.sql
+supabase/migrations/20261211112000_arena_progression.sql
 ```
 
-Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1 oraz server-side claim ledger dla nagród dziennych, sezonowych i duelowych. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
+Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych oraz serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania). Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
 
 ### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
 
@@ -175,6 +178,17 @@ Free tier nie daje gwarancji SLA, a limity dostawców mogą się zmienić. Jeśl
 
 ### 6. Grywalizacja i stan gry
 Wyzwania tygodnia, przepustka sezonowa, bonus dzienny, tarcze serii i wyzwania znajomych zapisują się w `user_metadata` (z lokalnym cache i synchronizacją). Nagrody dzienne, sezonowe i duelowe są zatwierdzane po stronie bazy przez RPC i tabelę `reward_claims`; postęp treningowy liczy się z tabeli `workouts`. Wyzwania 1v1 korzystają z tabeli `duels` i funkcji `send_duel`, `respond_duel`, `list_duels`, `claim_duel`. Ekwipunek zwiększa EXP i szansę na łup bez zmiany schematu.
+
+### 6a. Arena 2.0 (serwerowa)
+Arena korzysta z tabel `arena_profiles`, `arena_snapshots`, `arena_battles`, `arena_season_history`, `arena_purchases` i `arena_reward_claims`. Klient wysyła tylko akcję (`strike`, `heavy`, `block`, `focus`); obrażenia, kryty, bloki, MMR, nagrody i limit walk są liczone w `SECURITY DEFINER` RPC. Start walki jest idempotentny przez `request_key`, a zakończenie nie może zostać powtórzone.
+
+- **PvP na snapshotach:** matchmaking bierze realnych graczy o podobnym MMR i uzupełnia listę botami treningowymi. Walka zapisuje seed i pełny replay.
+- **Aktywne umiejętności:** cios, mocny cios, blok i skupienie; energia i garda są częścią stanu walki.
+- **Sezony i dywizje:** bilans tygodnia daje awans lub spadek, sezon miesięczny ma nagrody za dywizję i miejsce, a ranking jest liczony osobno dla każdej dywizji.
+- **Boss i modyfikatory:** deterministyczny modyfikator dnia oraz tygodniowy boss z gwarantowaną epicką nagrodą.
+- **Nagrody i sklep:** pierwsza wygrana dnia, serie 3/5/10, złoto, prestiż, MMR i kosmetyczne tytuły widoczne przy nicku.
+- **Zadania areny:** wygrane, seria, liczba walk i boss; odbiór przez `arena_claim_quest`.
+- **Dostępność:** tryb ograniczonych animacji, log `aria-live`, liczby HP obok pasków i auto-rozwiązanie walki.
 
 ### 7. Testy i kontrola jakości
 ```bash

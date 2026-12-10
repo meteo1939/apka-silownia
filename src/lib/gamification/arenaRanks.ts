@@ -30,6 +30,17 @@ export const getArenaDivision = (prestige: number): ArenaDivision => {
   return ARENA_DIVISIONS[0];
 };
 
+export const getArenaDivisionById = (id: string | null | undefined): ArenaDivision =>
+  ARENA_DIVISIONS.find(division => division.id === id) ?? ARENA_DIVISIONS[0];
+
+export const getArenaDivisionName = (id: string | null | undefined, lang: string): string => {
+  const division = getArenaDivisionById(id);
+  return division.name[lang === 'en' ? 'en' : 'pl'];
+};
+
+export const getArenaDivisionOrder = (id: string | null | undefined): number =>
+  Math.max(0, ARENA_DIVISIONS.findIndex(division => division.id === id));
+
 export const getDivisionProgress = (prestige: number): DivisionProgress => {
   const value = Number.isFinite(prestige) ? Math.max(0, prestige) : 0;
   const division = getArenaDivision(value);

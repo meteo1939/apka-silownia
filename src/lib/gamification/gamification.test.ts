@@ -17,7 +17,7 @@ import {
 } from './quests';
 import { getSeasonLevel, getSeasonReward, getSeasonState, getSeasonXp } from './season';
 import { DAILY_REWARDS, getDailyClaim, getDailyState, nextDailyState } from './daily';
-import { getArenaDivision, getDivisionProgress } from './arenaRanks';
+import { getArenaDivision, getArenaDivisionById, getArenaDivisionName, getArenaDivisionOrder, getDivisionProgress } from './arenaRanks';
 import { getEquipmentBonus, rollWorkoutLoot } from './equipmentBonuses';
 import { buildAchievementContext, evaluateAchievements } from './achievements';
 import { getChallengeProgress } from './challenges';
@@ -208,6 +208,15 @@ describe('arena divisions', () => {
       progress: 50,
     });
     expect(getDivisionProgress(12_000).progress).toBe(100);
+  });
+
+  it('resolves arena division metadata by id', () => {
+    expect(getArenaDivisionById('master').id).toBe('master');
+    expect(getArenaDivisionById('unknown').id).toBe('bronze');
+    expect(getArenaDivisionName('silver', 'pl')).toBe('Srebro');
+    expect(getArenaDivisionName('silver', 'en')).toBe('Silver');
+    expect(getArenaDivisionOrder('bronze')).toBe(0);
+    expect(getArenaDivisionOrder('master')).toBe(5);
   });
 });
 

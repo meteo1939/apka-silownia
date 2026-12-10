@@ -38,4 +38,21 @@ test.describe('authenticated flows', () => {
     await page.goto('/');
     await expect(page.locator('.challenge-card')).toBeVisible();
   });
+
+  test('arena lobby, tabs and scouting render', async ({ page }) => {
+    await page.goto('/arena');
+    await expect(page.locator('.arena-title')).toBeVisible();
+    await expect(page.locator('.arena-tab')).toHaveCount(4);
+    await expect(page.locator('.arena-targets')).toBeVisible();
+    await expect(page.locator('.arena-opponent')).toHaveCount(6);
+    await expect(page.locator('.arena-quest')).toHaveCount(4);
+  });
+
+  test('arena has no horizontal overflow on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/arena');
+    await expect(page.locator('.arena-title')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+  });
 });
