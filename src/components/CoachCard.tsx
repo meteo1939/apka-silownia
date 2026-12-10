@@ -106,7 +106,7 @@ export const CoachCard = ({ context }: CoachCardProps) => {
   const used = Math.max(0, AI_DAILY_LIMIT - (remaining ?? AI_DAILY_LIMIT));
 
   return (
-    <section className="card coach-card" aria-labelledby="coach-title">
+    <section className="card coach-card dashboard-full" aria-labelledby="coach-title">
       <div className="coach-head">
         <div className="coach-heading">
           <span className="coach-icon" aria-hidden="true">

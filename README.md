@@ -128,11 +128,13 @@ Karta **Trener AI** na pulpicie działa od razu w trybie lokalnym: silnik reguł
 **Co jest potrzebne, aby włączyć LLM:**
 
 1. Darmowe konto **Groq** (`https://console.groq.com`) i klucz API. **Nie dodawaj karty ani nie włączaj billing.**
-2. Sekret Supabase Edge Function o nazwie `GROQ_API_KEY` (Dashboard → Edge Functions → Secrets). Klucz nigdy nie trafia do kodu, `.env` z prefiksem `VITE_` ani APK.
+2. Sekret Supabase Edge Function o nazwie `GROQ_API_KEY` (Dashboard → Edge Functions → Secrets). Klucz nigdy nie trafia do kodu, `.env` z prefiksem `VITE_` ani APK. Domyślny model to `openai/gpt-oss-20b`; można go zmienić sekretem `GROQ_MODEL`.
 3. Opcjonalny fallback **Cloudflare Workers AI**: sekrety `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` oraz opcjonalnie `CLOUDFLARE_MODEL`.
 4. Opcjonalne limity: `AI_USER_DAILY_LIMIT` (domyślnie 3) i `AI_GLOBAL_DAILY_LIMIT` (domyślnie 60).
 
 Edge Function `ai-coach` jest już wdrożona z `verify_jwt: true`. Bez sekretu `GROQ_API_KEY` aplikacja nadal działa: po zgodzie użytkownika funkcja zwraca `provider_unavailable`, a klient pokazuje wynik lokalny.
+
+Konfiguracja została sprawdzona end-to-end: model zwraca polską analizę, drugie identyczne wywołanie trafia do cache, a czwarta analiza danego dnia kończy się `429` i powrotem do silnika lokalnego.
 
 **Dlaczego to nie generuje kosztów po przekroczeniu limitu:**
 

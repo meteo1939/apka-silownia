@@ -8,8 +8,10 @@ const CORS_HEADERS = {
 };
 
 const MUSCLES = ["Chest", "Back", "Legs", "Arms", "Core", "Shoulders"] as const;
-const PROMPT_VERSION = Deno.env.get("AI_PROMPT_VERSION") ?? "weekly-v1";
-const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "llama-3.3-70b-versatile";
+const PROMPT_VERSION = Deno.env.get("AI_PROMPT_VERSION") ?? "weekly-v3";
+const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b";
+// `grok` to tymczasowy fallback dla literówki w nazwie sekretu.
+const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? Deno.env.get("grok");
 const CLOUDFLARE_MODEL = Deno.env.get("CLOUDFLARE_MODEL") ?? "@cf/meta/llama-3.1-8b-instruct";
 const USER_DAILY_LIMIT = clampInt(Deno.env.get("AI_USER_DAILY_LIMIT"), 3, 1, 20);
 const GLOBAL_DAILY_LIMIT = clampInt(Deno.env.get("AI_GLOBAL_DAILY_LIMIT"), 60, 1, 1000);
@@ -210,33 +212,47 @@ function parseModelJson(text: string): CoachInsight | null {
 
 function systemPrompt(locale: Locale): string {
   const language = locale === "en" ? "English" : "Polish";
+  const warning = locale === "en" ? "not medical advice" : "to nie jest porada medyczna";
   return [
     "You are the training assistant in FitQuest. You are not a doctor or dietitian.",
     "Use only the numbers in the supplied JSON context. Never invent missing data.",
+    "Context keys: daysPerWeek is the planned number of workouts per week, not days remaining.",
+    "workoutsThisWeek is completed workouts this week; streak is consecutive active days.",
+    "muscleSets are completed sets per muscle this week; daysSinceMuscle is days since that muscle was trained.",
+    "todayCalories and todayProtein are consumed today; targetCalories and targetProtein are daily targets.",
     "Do not diagnose, do not promise results, do not recommend extreme diets.",
     `Answer in ${language}.`,
-    "Write at most 3 actions, each under 140 characters.",
+    "Write a specific summary and at most 3 concrete, non-repeating actions, each under 140 characters.",
     "Return only JSON with exactly these keys:",
-    '{"headline":"short title","summary":"2-4 sentences","actions":["...","...","..."],"warning":"not medical advice"}',
+    `{"headline":"short title","summary":"2-4 sentences","actions":["...","...","..."],"warning":"${warning}"}`,
   ].join(" ");
 }
 
 async function callGroq(context: CoachContext): Promise<string | null> {
-  const apiKey = Deno.env.get("GROQ_API_KEY");
-  if (!apiKey) return null;
+  const apiKey = GROQ_API_KEY;
+  if (!apiKey) {
+    console.warn("ai_coach groq_key_missing");
+    return null;
+  }
 
-  const body = {
-    model: GROQ_MODEL,
-    temperature: 0.2,
-    max_tokens: 420,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: systemPrompt(context.locale) },
-      { role: "user", content: JSON.stringify({ kind: "weekly_review", context }) },
-    ],
-  };
+  // Modele rozumujące (np. gpt-oss) zużywają tokeny na reasoning, dlatego
+  // limit jest wyższy niż długość samej odpowiedzi. Gdy JSON mode odrzuci
+  // pustą generację, druga próba idzie bez response_format, a parser i tak
+  // wyciąga JSON z odpowiedzi.
+  let jsonMode = true;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const body: Record<string, unknown> = {
+      model: GROQ_MODEL,
+      temperature: 0.2,
+      max_tokens: 1200,
+      messages: [
+        { role: "system", content: systemPrompt(context.locale) },
+        { role: "user", content: JSON.stringify({ kind: "weekly_review", context }) },
+      ],
+    };
+    if (jsonMode) body.response_format = { type: "json_object" };
+
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -251,7 +267,16 @@ async function callGroq(context: CoachContext): Promise<string | null> {
       const payload = await response.json();
       const content = payload?.choices?.[0]?.message?.content;
       if (typeof content === "string") return content;
+      console.warn("ai_coach groq_empty_content");
       return null;
+    }
+
+    const detail = await response.text().catch(() => "");
+    console.warn("ai_coach groq_http", response.status, detail.slice(0, 300));
+
+    if (response.status === 400 && jsonMode && detail.includes("json_validate_failed") && attempt === 0) {
+      jsonMode = false;
+      continue;
     }
 
     if ((response.status === 429 || response.status >= 500) && attempt === 0) {
@@ -288,10 +313,18 @@ async function callCloudflare(context: CoachContext): Promise<string | null> {
     }
   );
 
-  if (!response.ok) return null;
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.warn("ai_coach cloudflare_http", response.status, detail.slice(0, 300));
+    return null;
+  }
   const payload = await response.json();
   const content = payload?.result?.response;
-  return typeof content === "string" ? content : null;
+  if (typeof content !== "string") {
+    console.warn("ai_coach cloudflare_empty_content");
+    return null;
+  }
+  return content;
 }
 
 function rowToInsight(row: Record<string, unknown>): CoachInsight | null {
