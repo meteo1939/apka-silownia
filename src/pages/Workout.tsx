@@ -199,6 +199,7 @@ export const Workout = () => {
   const [result, setResult] = useState<WorkoutResult | null>(null);
   const [notice, setNotice] = useState('');
   const startedFromRoute = useRef(false);
+  const suggestedMuscle = (location.state as { muscle?: string } | null)?.muscle ?? null;
 
   useEffect(() => {
     if (!finishOpen && !cancelOpen && !deleteTarget && !result) return;
@@ -797,6 +798,7 @@ export const Workout = () => {
                 user={user}
                 coachContext={coachContext}
                 onStart={startCustomPlan}
+                suggestedMuscle={suggestedMuscle}
               />
             )}
 

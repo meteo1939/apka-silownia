@@ -27,14 +27,19 @@ interface PlanSuggestCardProps {
   user: UserProfile;
   coachContext: CoachContext | null;
   onStart: (plan: WorkoutPlanSuggestion) => void;
+  suggestedMuscle?: string | null;
 }
 
-export const PlanSuggestCard = ({ user, coachContext, onStart }: PlanSuggestCardProps) => {
+export const PlanSuggestCard = ({ user, coachContext, onStart, suggestedMuscle }: PlanSuggestCardProps) => {
   const { t, lang } = useTranslation();
   const updateProfile = useAuthStore(state => state.updateProfile);
   const toast = useToast();
 
-  const [muscles, setMuscles] = useState<CoachMuscle[]>([]);
+  const [muscles, setMuscles] = useState<CoachMuscle[]>(() => (
+    suggestedMuscle && (COACH_MUSCLES as readonly string[]).includes(suggestedMuscle)
+      ? [suggestedMuscle as CoachMuscle]
+      : []
+  ));
   const [plan, setPlan] = useState<WorkoutPlanSuggestion | null>(null);
   const [variant, setVariant] = useState(0);
   const [aiLoading, setAiLoading] = useState(false);

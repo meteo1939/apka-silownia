@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Accessibility,
   ArrowLeft,
@@ -24,10 +23,11 @@ import {
   Swords,
   Target,
   Trophy,
-  Users,
   Zap,
 } from 'lucide-react';
 import { Navigation } from '../components/Navigation';
+import { ChallengeCard } from '../components/ChallengeCard';
+import { ArenaMuscleStats } from '../components/ArenaMuscleStats';
 import { useToast } from '../components/toastContext';
 import {
   ARENA_DIVISIONS,
@@ -216,7 +216,6 @@ export const Arena = () => {
   const { t, lang } = useTranslation();
   const toast = useToast();
   const user = useAuthStore(state => state.user);
-  const duels = useAuthStore(state => state.duels);
   const loadUserData = useAuthStore(state => state.loadUserData);
 
   const [state, setState] = useState<ArenaState | null>(null);
@@ -598,7 +597,6 @@ export const Arena = () => {
   const heroColor = getHeroColor(user.heroColor);
   const weeklyNet = profile.weeklyWins - profile.weeklyLosses;
   const weeklyProgress = clamp(((weeklyNet + 3) / 6) * 100, 0, 100);
-  const activeDuels = duels.filter(duel => duel.status === 'accepted').length;
   const visibleEvents = battle ? battle.events.slice(0, cursor) : [];
   const lastEvent = visibleEvents[visibleEvents.length - 1];
   const playerHp = lastEvent?.playerHp ?? battle?.player.maxHp ?? 0;
@@ -705,17 +703,9 @@ export const Arena = () => {
         </section>
       </div>
 
-      <section className="card arena-duel-link">
-        <div>
-          <span className="eyebrow">{t('arena.duels')}</span>
-          <strong>{activeDuels > 0
-            ? copy(lang, `${activeDuels} aktywnych sparingów`, `${activeDuels} active sparring duels`)
-            : t('arena.duelsDesc')}</strong>
-        </div>
-        <Link className="btn btn-secondary" to="/">
-          <Users size={14} /> {t('arena.openDuels')}
-        </Link>
-      </section>
+      <ChallengeCard className="arena-challenge-card" />
+
+      <ArenaMuscleStats snapshot={state.snapshot} muscleStats={user.muscleStats} />
 
       <section className="card arena-targets">
         <div className="arena-targets-head">

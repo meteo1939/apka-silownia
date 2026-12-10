@@ -8,7 +8,6 @@ import { CoachCard } from '../components/CoachCard';
 import { DailyBonusCard } from '../components/DailyBonusCard';
 import { QuestCard } from '../components/QuestCard';
 import { SeasonPassCard } from '../components/SeasonPassCard';
-import { ChallengeCard } from '../components/ChallengeCard';
 import { GuildCard } from '../components/GuildCard';
 import { TodayOverview } from '../components/TodayOverview';
 import { Modal } from '../components/Modal';
@@ -100,7 +99,7 @@ const LAYOUT_PRESETS: { id: string; labelKey: string; icon: typeof Dumbbell; hid
     id: 'diet',
     labelKey: 'dashboard.presetDiet',
     icon: Apple,
-    hidden: ['quests', 'season', 'challenge', 'equipment', 'muscles', 'guild'],
+    hidden: ['quests', 'season', 'equipment', 'muscles', 'guild'],
   },
   {
     id: 'minimal',
@@ -121,7 +120,6 @@ const SECTION_LABELS: Record<DashboardSectionId, string> = {
   daily: 'gamification.sectionDaily',
   quests: 'gamification.sectionQuests',
   season: 'gamification.sectionSeason',
-  challenge: 'gamification.sectionChallenge',
   vitals: 'dashboard.sectionVitals',
   heatmap: 'dashboard.sectionHeatmap',
   achievements: 'dashboard.sectionAchievements',
@@ -774,14 +772,6 @@ export const Dashboard = () => {
         <SeasonPassCard
           className={wideSections.has('season') ? 'dashboard-full' : ''}
           order={sectionOrder('season')}
-        />
-      )}
-
-      {/* ——— FRIEND CHALLENGE ——— */}
-      {!layout.hidden.includes('challenge') && (
-        <ChallengeCard
-          className={wideSections.has('challenge') ? 'dashboard-full' : ''}
-          order={sectionOrder('challenge')}
         />
       )}
 

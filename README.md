@@ -202,6 +202,7 @@ Arena korzysta z tabel `arena_profiles`, `arena_snapshots`, `arena_battles`, `ar
 - **Nagrody i sklep:** pierwsza wygrana dnia, serie 3/5/10, złoto, prestiż, MMR i kosmetyczne tytuły widoczne przy nicku.
 - **Zadania areny:** wygrane, seria, liczba walk i boss; odbiór przez `arena_claim_quest`.
 - **Dostępność:** tryb ograniczonych animacji, log `aria-live`, liczby HP obok pasków i auto-rozwiązanie walki.
+- **Statystyki mięśni w Arenie:** panel pokazuje poziom, EXP, aktualny bonus bojowy (HP, DMG, ARM, unik, energia, kryt), najmocniejszą partię i sugerowany focus z przejściem do planu treningu.
 - **Społeczność:** prawdziwy ranking profili, feed aktywności znajomych, wyszukiwanie graczy, gildie z kodem zaproszenia i wspólnym celem tygodniowym.
 - **Ekonomia:** trigger blokuje bezpośrednią zmianę monet/prestiżu przez klienta; `economy_spend_coins` waliduje zakupy, a `economy_add_coins`/`economy_add_prestige` mają dzienny limit.
 - **Telemetria:** opcjonalny `VITE_TELEMETRY_URL`, lokalny bufor zdarzeń, raport błędów i Web Vitals.

@@ -3,7 +3,6 @@ export const DASHBOARD_SECTION_IDS = [
   'daily',
   'quests',
   'season',
-  'challenge',
   'guild',
   'vitals',
   'heatmap',
