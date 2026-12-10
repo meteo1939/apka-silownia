@@ -67,6 +67,8 @@ Projekt składa się z dwóch powiązanych części:
   - Integracja z bazą **Supabase Auth & Database**.
   - Zabezpieczenie przed przypadkowym wylogowaniem (modal z pytaniem *"Czy na pewno chcesz się wylogować?"*).
   - Reset hasła przez e-mail (`/reset-password`) oraz samodzielne usunięcie konta z poziomu ustawień (funkcja RPC `delete_own_account`).
+  - **Dokumenty prawne**: polityka prywatności, polityka cookies i regulamin pod `/privacy`, `/cookies`, `/terms`, z bannerem zgody i linkami w ustawieniach oraz na ekranie logowania. Przed publikacją uzupełnij dane administratora w `src/lib/legal.ts`.
+  - **Brandowany mail resetu hasła**: responsywny szablon HTML w `supabase/email-templates/reset-password.html` z linkiem jednorazowym i instrukcją bezpieczeństwa.
   - Polityki RLS ograniczające odczyt profilu i danych treningowych do właściciela.
 - **📲 PWA i offline**:
   - Manifest, ikony instalacyjne i service worker (Vite PWA) dla wersji webowej.
@@ -116,6 +118,15 @@ Opcjonalnie ustaw `VITE_APP_URL` (publiczny adres aplikacji), aby link resetują
 ```env
 VITE_APP_URL=https://twoja-domena.pl
 ```
+
+#### Szablon maila resetu hasła
+Gotowy, responsywny szablon znajduje się w `supabase/email-templates/reset-password.html`.
+
+1. W Supabase otwórz **Authentication → Email Templates → Reset Password**.
+2. Ustaw temat: `Zmiana hasła w FitQuest`.
+3. Wklej zawartość pliku `reset-password.html` jako treść wiadomości. Szablon używa zmiennej `{{ .ConfirmationURL }}` i wyświetla adres e-mail konta.
+4. W **Authentication → URL Configuration** ustaw **Site URL** oraz dodaj `https://twoja-domena.pl/reset-password` do **Redirect URLs**.
+5. Wyślij testową wiadomość na prawdziwą skrzynkę. Domyślny SMTP Supabase ma limity i bywa oznaczany jako spam — dla produkcji skonfiguruj własny SMTP (np. Resend, Postmark, SES).
 
 ### 4. Migracje Supabase (zalecane)
 Aplikacja działa od razu, zapisując szczegóły sesji w istniejącej kolumnie `workouts.muscles` (z prefiksem `__fitquest:`). Aby korzystać z czystej kolumny `details jsonb`, strukturalnych makro i usuwania konta, uruchom migracje z katalogu `supabase/migrations/`:

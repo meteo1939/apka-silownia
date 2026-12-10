@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTranslation } from '../lib/translations';
 import { AuthBrand } from './Login';
+import { LegalLinks } from '../components/LegalLinks';
 
 type ResetStatus = 'checking' | 'ready' | 'invalid' | 'success';
 
@@ -153,6 +154,8 @@ export const ResetPassword = () => {
             </>
           )}
         </div>
+
+        <LegalLinks />
       </div>
     </div>
   );

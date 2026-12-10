@@ -24,6 +24,7 @@ import {
 } from '../lib/dashboardLayout';
 import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw, Sparkles } from 'lucide-react';
 import { useTranslation, translateItemName } from '../lib/translations';
+import { LegalLinks } from '../components/LegalLinks';
 import {
   ACHIEVEMENTS,
   achievementRarityColor,
@@ -817,6 +818,11 @@ export const Dashboard = () => {
                   );
                 })}
               </div>
+            </div>
+
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <span className="label" style={{ marginBottom: '8px' }}>{t('legal.documents')}</span>
+              <LegalLinks compact />
             </div>
 
             <div style={{ marginTop: '24px', paddingTop: '18px', borderTop: '1px solid var(--border)' }}>
