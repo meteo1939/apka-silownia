@@ -11,6 +11,14 @@ Projekt składa się z dwóch powiązanych części:
 ## 🌟 Główne funkcje programu
 
 - **🎮 Grywalizacja & Statystyki RPG**: Zbieraj punkty doświadczenia za każdy trening i rozwijaj wirtualnego bohatera.
+- **🗓️ Pętla retencji**:
+  - **Bonus dzienny** z 7-dniowym kalendarzem nagród (złoto, EXP, rzadki przedmiot) oraz **tarczami serii**, które chronią jeden opuszczony dzień.
+  - **Wyzwania tygodnia** — 3 deterministycznie rotujące zadania liczone z ukończonych treningów; skrzynia tygodnia za komplet.
+  - **Przepustka sezonowa** — 30 poziomów miesięcznych z nagrodami i skrzyniami na kamieniach milowych (EXP sezonu liczy się z treningów).
+  - **Wyzwanie 1 na 1 ze znajomym** z celem treningowym, postępem i gotową treścią do skopiowania.
+- **🏅 Osiągnięcia z rzadkością i tytułami**: 13 osiągnięć (Common → Legendary), opis warunków i wybierany **tytuł przy nicku** (np. „Łowca Rekordów”, „Mistrz Sezonu”).
+- **⚔️ Dywizje Areny**: Brąz → Srebro → Złoto → Platyna → Diament → Mistrz, wyliczane z prestiżu, z paskiem postępu do awansu.
+- **🎁 Ekwipunek z realnym efektem**: założone przedmioty zwiększają EXP z treningu (do +15%) i szansę na łup (30% + bonus); podsumowanie treningu pokazuje rozbicie EXP i nowe osiągnięcia.
 - **📈 Poziomy Mięśni (Statystyki)**: Każda partia ciała (Klatka, Plecy, Nogi, Ramiona, Barki, Brzuch) ma swój własny poziom oraz pasek postępu wraz z czytelnym wskaźnikiem EXP (np. `120/300`) oraz procentowym postępem.
 - **⚔️ Arena Gladiatorów (Matchmaking & Walka)**:
   - Ekran skanowania z dynamicznym radarem wyszukującym pretendentów.
@@ -25,7 +33,8 @@ Projekt składa się z dwóch powiązanych części:
   - Wyszukiwarka produktów oraz kreator dodawania własnych posiłków.
   - Makroskładniki są zapisywane w dedykowanych kolumnach `meals` (`protein`, `carbs`, `fat`), a stary format nazw z sufiksem `|P:..g,C:..g,F:..g` pozostaje obsługiwany jako fallback.
 - **🏋️ Aktywna Sesja Treningowa**:
-  - Wybór gotowych planów (FBW, PPL, Trening w Domu, Trening z Hantlami) lub pustej sesji z bazy ponad 23 ćwiczeń.
+  - **Plan na dziś** — wybór partii mięśni, deterministyczny plan lokalny (sprzęt, poziom, cel, historia) i opcjonalne dopracowanie przez AI z walidacją katalogu ćwiczeń.
+  - Wybór gotowych planów (FBW, PPL, Trening w Domu, Trening z Hantlami) lub pustej sesji z bazy ponad 30 ćwiczeń.
   - Licznik czasu sesji oraz konfigurowalny timer przerw (60/90/120/180 s) z paskiem „+30 s” i pominięciem.
   - Podpowiedzi poprzednich wyników i automatyczna progresja ciężaru/powtórzeń na podstawie ostatniego treningu.
   - Serie z ciężarem, powtórzeniami i RPE, notatki do ćwiczeń oraz notatka i RPE całej sesji.
@@ -147,7 +156,10 @@ Free tier nie daje gwarancji SLA, a limity dostawców mogą się zmienić. Jeśl
 
 **Prywatność:** do modelu trafiają tylko zagregowane liczby (treningi, serie, objętość, masa, kalorie, białko, BMI). Bez e-maila, nazwy użytkownika, notatek i nazw posiłków. AI jest domyślnie wyłączone i wymaga zapisanej zgody (`ai_consent_at`).
 
-### 6. Testy i kontrola jakości
+### 6. Grywalizacja i stan gry
+Wyzwania tygodnia, przepustka sezonowa, bonus dzienny, tarcze serii i wyzwania znajomych zapisują się w `user_metadata` (z lokalnym cache i synchronizacją), więc nie wymagają nowych tabel ani migracji. Postęp liczy się z istniejącej tabeli `workouts`, a nowe osiągnięcia korzystają z tabeli `achievements`. Ekwipunek zwiększa EXP i szansę na łup bez zmiany schematu.
+
+### 7. Testy i kontrola jakości
 ```bash
 npm run lint
 npm test

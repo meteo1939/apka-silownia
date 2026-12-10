@@ -19,6 +19,35 @@ import {
   type OnboardingData,
   type WorkoutLog,
 } from '../lib/workoutStorage';
+import {
+  createDefaultGamification,
+  normalizeGamification,
+  withQuestClaim,
+  withSeasonClaim,
+  withShieldBought,
+  withShieldSpent,
+  weekStartKey,
+} from '../lib/gamification/gamification';
+import type { GamificationState } from '../lib/gamification/types';
+import {
+  WEEKLY_CHEST_ID,
+  getTrainedMuscles,
+  getWeekLogs,
+  getWeekQuestStatus,
+  isWeeklyChestReady,
+} from '../lib/gamification/quests';
+import { getSeasonReward, getSeasonState } from '../lib/gamification/season';
+import { DAILY_SHIELD_PRICE, getDailyClaim, nextDailyState } from '../lib/gamification/daily';
+import {
+  buildAchievementContext,
+  evaluateAchievements,
+  getAchievement,
+} from '../lib/gamification/achievements';
+import {
+  CHALLENGE_COINS_REWARD,
+  CHALLENGE_XP_REWARD,
+  getChallengeProgress,
+} from '../lib/gamification/challenges';
 
 export interface MuscleStat {
   level: number;
@@ -153,6 +182,7 @@ interface AuthState {
   onboarding: OnboardingData | null;
   bodyWeightLog: BodyWeightEntry[];
   dashboardLayout: DashboardLayout;
+  gamification: GamificationState;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   register: (email: string, pass: string, username: string, height: number, weight: number) => Promise<{ success: boolean; error?: string }>;
   requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>;
@@ -182,9 +212,32 @@ interface AuthState {
   addCoins: (amount: number) => Promise<void>;
   deductCoins: (amount: number) => Promise<boolean>;
   useArenaFight: () => Promise<boolean>;
+  saveGamification: (next: GamificationState) => Promise<void>;
+  claimQuest: (questId: string) => Promise<{ xp: number; coins: number } | null>;
+  claimWeeklyChest: () => Promise<Item | null>;
+  claimSeasonRewards: () => Promise<{ coins: number; items: Item[]; levels: number[] } | null>;
+  claimDailyBonus: () => Promise<{ day: number; coins: number; xp: number; shield: number; item: Item | null } | null>;
+  buyStreakShield: () => Promise<boolean>;
+  createChallenge: (friend: string, target: number) => Promise<boolean>;
+  claimChallenge: () => Promise<{ coins: number; xp: number } | null>;
+  setPlayerTitle: (achievementId: string | null) => Promise<void>;
+  syncAchievements: () => Promise<string[]>;
 }
 
 export const INITIAL_MUSCLES = ['Chest', 'Back', 'Legs', 'Arms', 'Core', 'Shoulders'];
+
+const pendingAchievements = new Set<string>();
+
+/**
+ * Serializuje operacje na złocie i EXP. Bez tego dwa równoległe odbiory
+ * nagród czytały ten sam stan i jedno z nich nadpisywało drugie.
+ */
+let economyQueue: Promise<unknown> = Promise.resolve();
+const enqueueEconomy = <T,>(task: () => Promise<T>): Promise<T> => {
+  const run = economyQueue.then(task, task);
+  economyQueue = run.then(() => undefined, () => undefined);
+  return run;
+};
 
 export const EXP_TO_NEXT_LEVEL = (level: number) => 100 * level;
 
@@ -333,6 +386,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   onboarding: null,
   bodyWeightLog: [],
   dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
+  gamification: createDefaultGamification(),
 
   initSession: async () => {
     try {
@@ -413,7 +467,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         accessory: mapItem(equippedAccessory),
       };
 
-      const achievements = achievementRows.map(a => a.achievement_id);
+      const achievements = Array.from(new Set(achievementRows.map(a => a.achievement_id)));
       const meals = mealRows;
 
       // `consumed_calories` is a cache of today's meals. Recompute it on load so
@@ -450,6 +504,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         onboarding: meta.onboarding,
         bodyWeightLog,
         dashboardLayout: meta.dashboardLayout,
+        gamification: normalizeGamification(meta.gamification),
       });
       void get().loadWorkoutHistory(userId);
     } catch {
@@ -711,6 +766,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       onboarding: null,
       bodyWeightLog: [],
       dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
+      gamification: createDefaultGamification(),
     });
   },
 
@@ -760,15 +816,31 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (!user) return;
 
     const today = new Date().toISOString().split('T')[0];
-    if (user.lastLoginDate === today) return;
+    if (user.lastLoginDate === today) {
+      // Napraw starsze konta, w których seria zapisała się jako 0.
+      if ((user.streak || 0) === 0) await get().updateProfile({ streak: 1 });
+      return;
+    }
 
     const lastLogin = new Date(user.lastLoginDate || today);
     const currentDate = new Date(today);
     const diffDays = Math.round((currentDate.getTime() - lastLogin.getTime()) / (1000 * 60 * 60 * 24));
 
-    let newStreak = user.streak || 1;
-    if (diffDays === 1) newStreak += 1;
-    else if (diffDays > 1) newStreak = 0;
+    let newStreak = user.streak || 0;
+    if (!user.lastLoginDate) newStreak = 1;
+    else if (diffDays === 1) newStreak += 1;
+    else if (diffDays > 1) {
+      const { gamification } = get();
+      if (diffDays === 2 && gamification.daily.shields > 0) {
+        // Tarcza serii chroni jeden opuszczony dzień.
+        newStreak += 1;
+        const next = withShieldSpent(gamification);
+        set({ gamification: next });
+        void saveUserMeta(user.id, { gamification: next });
+      } else {
+        newStreak = 0;
+      }
+    }
 
     await get().updateProfile({
       streak: newStreak,
@@ -778,7 +850,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     });
   },
 
-  gainExp: async (muscles, amount) => {
+  gainExp: (muscles, amount) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
@@ -838,24 +910,40 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         muscleStats: updatedMuscleStats
       } : null
     }));
-  },
+  }),
 
   awardAchievement: async (achievementId) => {
     const { user } = get();
     if (!user) return;
-    if ((user.achievements || []).includes(achievementId)) return;
+    if ((get().user?.achievements || []).includes(achievementId)) return;
+    if (pendingAchievements.has(achievementId)) return;
 
-    const { error } = await supabase.from('achievements').insert({ user_id: user.id, achievement_id: achievementId });
-    if (error && error.code !== '23505') {
-      console.error('Nie udało się przyznać osiągnięcia:', error);
-      return;
+    pendingAchievements.add(achievementId);
+    try {
+      const { error } = await supabase.from('achievements').insert({ user_id: user.id, achievement_id: achievementId });
+      if (error && error.code !== '23505' && error.code !== '409') {
+        console.error('Nie udało się przyznać osiągnięcia:', error);
+        return;
+      }
+      set(state => {
+        if (!state.user) return state;
+        const current = state.user.achievements || [];
+        if (current.includes(achievementId)) return state;
+        return {
+          user: { ...state.user, achievements: [...current, achievementId] },
+        };
+      });
+
+      // Pierwszy zdobyty tytuł ustawiamy automatycznie, żeby był od razu widoczny.
+      const achievement = getAchievement(achievementId);
+      if (achievement?.title && !get().gamification.title) {
+        const next = { ...get().gamification, title: achievementId };
+        set({ gamification: next });
+        await saveUserMeta(user.id, { gamification: next });
+      }
+    } finally {
+      pendingAchievements.delete(achievementId);
     }
-    set(state => ({
-      user: state.user ? {
-        ...state.user,
-        achievements: [...(state.user.achievements || []), achievementId]
-      } : null
-    }));
   },
 
   logMeal: async (name, calories, macros) => {
@@ -1050,13 +1138,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     await get().updateProfile({ prestige: newPrestige });
   },
 
-  addCoins: async (amount: number) => {
+  addCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
     await get().updateProfile({ coins: (user.coins || 0) + amount });
-  },
+  }),
 
-  deductCoins: async (amount: number) => {
+  deductCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return false;
     const currentCoins = user.coins || 0;
@@ -1065,7 +1153,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return true;
     }
     return false;
-  },
+  }),
 
   useArenaFight: async () => {
     const { user } = get();
@@ -1088,5 +1176,202 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return true;
     }
     return false;
+  },
+
+  saveGamification: async (next) => {
+    const { user } = get();
+    if (!user) return;
+    const normalized = normalizeGamification(next);
+    set({ gamification: normalized });
+    await saveUserMeta(user.id, { gamification: normalized });
+  },
+
+  claimQuest: async (questId) => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const statuses = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      workoutLogs,
+      gamification.quests.claimed,
+      user.streak
+    );
+    const status = statuses.find(entry => entry.quest.id === questId);
+    if (!status?.claimable) return null;
+
+    const next = withQuestClaim(gamification, questId);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    await get().addCoins(status.quest.coins);
+    const trained = getTrainedMuscles(getWeekLogs(workoutLogs, gamification.quests.weekStart));
+    await get().gainExp(trained.length ? trained : INITIAL_MUSCLES, status.quest.xp);
+
+    return { xp: status.quest.xp, coins: status.quest.coins };
+  },
+
+  claimWeeklyChest: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const statuses = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      workoutLogs,
+      gamification.quests.claimed,
+      user.streak
+    );
+    if (!isWeeklyChestReady(statuses, gamification.quests.claimed)) return null;
+
+    const item = generateRandomItem('Epic');
+    await get().lootItem(item);
+    const next = withQuestClaim(gamification, WEEKLY_CHEST_ID);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return item;
+  },
+
+  claimSeasonRewards: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user) return null;
+
+    const season = getSeasonState(workoutLogs, gamification.season);
+    const levels = season.claimable;
+    if (levels.length === 0) return null;
+
+    let coins = 0;
+    const items: Item[] = [];
+    for (const level of levels) {
+      const reward = getSeasonReward(level);
+      coins += reward.coins;
+      if (reward.chest) {
+        const item = generateRandomItem(reward.chest);
+        await get().lootItem(item);
+        items.push(item);
+      }
+    }
+
+    if (coins > 0) await get().addCoins(coins);
+    const next = withSeasonClaim(gamification, levels);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    return { coins, items, levels };
+  },
+
+  claimDailyBonus: async () => {
+    const { user, gamification } = get();
+    if (!user) return null;
+
+    const reward = getDailyClaim(gamification.daily);
+    const nextDaily = nextDailyState(gamification.daily);
+    if (!reward || !nextDaily) return null;
+
+    const item = reward.chest ? generateRandomItem(reward.chest) : null;
+    if (item) await get().lootItem(item);
+
+    const next = { ...gamification, daily: nextDaily };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    if (reward.coins > 0) await get().addCoins(reward.coins);
+    if (reward.xp > 0) {
+      const muscle = INITIAL_MUSCLES[new Date().getDate() % INITIAL_MUSCLES.length];
+      await get().gainExp([muscle], reward.xp);
+    }
+
+    return {
+      day: reward.day,
+      coins: reward.coins,
+      xp: reward.xp,
+      shield: reward.shield,
+      item,
+    };
+  },
+
+  buyStreakShield: async () => {
+    const { user, gamification } = get();
+    if (!user) return false;
+    if (gamification.daily.shields >= 2) return false;
+
+    const paid = await get().deductCoins(DAILY_SHIELD_PRICE);
+    if (!paid) return false;
+
+    const next = withShieldBought(gamification);
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return true;
+  },
+
+  createChallenge: async (friend, target) => {
+    const { user } = get();
+    if (!user) return false;
+    const trimmed = friend.trim();
+    if (!trimmed) return false;
+
+    const next: GamificationState = {
+      ...get().gamification,
+      challenge: {
+        weekStart: weekStartKey(),
+        friend: trimmed.slice(0, 40),
+        target: Math.min(7, Math.max(1, Math.round(target))),
+        claimed: false,
+      },
+    };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+    return true;
+  },
+
+  claimChallenge: async () => {
+    const { user, gamification, workoutLogs } = get();
+    if (!user || !gamification.challenge || gamification.challenge.claimed) return null;
+
+    const { challenge } = gamification;
+    const progress = getChallengeProgress(workoutLogs, challenge.weekStart);
+    if (progress < challenge.target) return null;
+
+    const next: GamificationState = {
+      ...gamification,
+      challenge: { ...challenge, claimed: true },
+    };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+
+    await get().addCoins(CHALLENGE_COINS_REWARD);
+    const trained = getTrainedMuscles(getWeekLogs(workoutLogs, challenge.weekStart));
+    await get().gainExp(trained.length ? trained : INITIAL_MUSCLES, CHALLENGE_XP_REWARD);
+
+    return { coins: CHALLENGE_COINS_REWARD, xp: CHALLENGE_XP_REWARD };
+  },
+
+  setPlayerTitle: async (achievementId) => {
+    const { user, gamification } = get();
+    if (!user) return;
+
+    if (achievementId !== null) {
+      if (!(user.achievements || []).includes(achievementId)) return;
+      if (!getAchievement(achievementId)?.title) return;
+    }
+
+    const next = { ...gamification, title: achievementId };
+    set({ gamification: next });
+    await saveUserMeta(user.id, { gamification: next });
+  },
+
+  syncAchievements: async () => {
+    const { user, workoutLogs, gamification } = get();
+    if (!user) return [];
+
+    const season = getSeasonState(workoutLogs, gamification.season);
+    const context = buildAchievementContext({
+      workoutLogs,
+      streak: user.streak,
+      seasonLevel: season.level,
+    });
+    const earned = evaluateAchievements(context, user.achievements || []);
+    for (const id of earned) {
+      await get().awardAchievement(id);
+    }
+    return earned;
   }
 }));

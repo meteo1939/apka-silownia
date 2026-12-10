@@ -5,6 +5,10 @@ import { Navigation } from '../components/Navigation';
 import { WorkoutHeatmap } from '../components/WorkoutHeatmap';
 import { Onboarding } from '../components/Onboarding';
 import { CoachCard } from '../components/CoachCard';
+import { DailyBonusCard } from '../components/DailyBonusCard';
+import { QuestCard } from '../components/QuestCard';
+import { SeasonPassCard } from '../components/SeasonPassCard';
+import { ChallengeCard } from '../components/ChallengeCard';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toastContext';
 import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
@@ -18,8 +22,17 @@ import {
   toggleSection,
   type DashboardSectionId,
 } from '../lib/dashboardLayout';
-import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw } from 'lucide-react';
+import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw, Sparkles } from 'lucide-react';
 import { useTranslation, translateItemName } from '../lib/translations';
+import {
+  ACHIEVEMENTS,
+  achievementRarityColor,
+  getAchievement,
+  getAchievementTitle,
+  getDefaultTitle,
+  sortAchievements,
+} from '../lib/gamification/achievements';
+import { getEquipmentBonus } from '../lib/gamification/equipmentBonuses';
 
 // ——— Avatars ———
 const AVATARS = [
@@ -50,6 +63,10 @@ const HERO_SHORTCUTS = [
 
 const SECTION_LABELS: Record<DashboardSectionId, string> = {
   streak: 'dashboard.sectionStreak',
+  daily: 'gamification.sectionDaily',
+  quests: 'gamification.sectionQuests',
+  season: 'gamification.sectionSeason',
+  challenge: 'gamification.sectionChallenge',
   vitals: 'dashboard.sectionVitals',
   heatmap: 'dashboard.sectionHeatmap',
   achievements: 'dashboard.sectionAchievements',
@@ -86,6 +103,9 @@ export const Dashboard = () => {
   const onboarding = useAuthStore(state => state.onboarding);
   const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
   const dashboardLayout = useAuthStore(state => state.dashboardLayout);
+  const gamification = useAuthStore(state => state.gamification);
+  const setPlayerTitle = useAuthStore(state => state.setPlayerTitle);
+  const syncAchievements = useAuthStore(state => state.syncAchievements);
   const logout = useAuthStore(state => state.logout);
   const deleteAccount = useAuthStore(state => state.deleteAccount);
   const updateProfile = useAuthStore(state => state.updateProfile);
@@ -169,8 +189,15 @@ export const Dashboard = () => {
   const currentIconId = user?.heroIcon || 'Shield';
   const CurrentIconNode = AVATARS.find(a => a.id === currentIconId)?.icon || Shield;
   const currentAvatarColor = AVATAR_COLORS.find(c => c.id === (user?.heroColor || 'magma'))?.value || '#d4ff3f';
+  const selectedTitle = getAchievementTitle(gamification.title, lang === 'en' ? 'en' : 'pl')
+    ?? getDefaultTitle(user?.achievements || [], lang === 'en' ? 'en' : 'pl');
 
   useEffect(() => { checkStreak(); }, [checkStreak]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void syncAchievements();
+  }, [syncAchievements, user?.id, workoutLogs.length]);
 
   if (!user) return null;
 
@@ -201,9 +228,10 @@ export const Dashboard = () => {
 
   const inventory = user.inventory || [];
   const equipped = user.equipped || { weapon: null, armor: null, accessory: null };
+  const equipmentBonus = getEquipmentBonus(equipped);
 
   // ——— Streak progress ———
-  const streak = user.streak || 1;
+  const streak = user.streak || 0;
   const nextMilestone = getNextMilestone(streak);
   const prevMilestone = STREAK_MILESTONES.slice().reverse().find(m => m <= streak) ?? 1;
   const streakProgressPct = nextMilestone
@@ -416,6 +444,11 @@ export const Dashboard = () => {
               <span className="hero-date"> · {new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             </span>
             <h1 className="hero-name">{user.username}</h1>
+            {selectedTitle && (
+              <span className="hero-title">
+                <Sparkles size={12} /> {selectedTitle}
+              </span>
+            )}
             <div className="hero-badges">
               <span className="hero-badge">{t('dashboard.prestigeRanks.' + prestige.name, prestige.name)}</span>
               {(user.achievements || []).length > 0 && (
@@ -614,6 +647,38 @@ export const Dashboard = () => {
       </section>
       )}
 
+      {/* ——— DAILY BONUS ——— */}
+      {!layout.hidden.includes('daily') && (
+        <DailyBonusCard
+          className={wideSections.has('daily') ? 'dashboard-full' : ''}
+          order={sectionOrder('daily')}
+        />
+      )}
+
+      {/* ——— WEEKLY QUESTS ——— */}
+      {!layout.hidden.includes('quests') && (
+        <QuestCard
+          className={wideSections.has('quests') ? 'dashboard-full' : ''}
+          order={sectionOrder('quests')}
+        />
+      )}
+
+      {/* ——— SEASON PASS ——— */}
+      {!layout.hidden.includes('season') && (
+        <SeasonPassCard
+          className={wideSections.has('season') ? 'dashboard-full' : ''}
+          order={sectionOrder('season')}
+        />
+      )}
+
+      {/* ——— FRIEND CHALLENGE ——— */}
+      {!layout.hidden.includes('challenge') && (
+        <ChallengeCard
+          className={wideSections.has('challenge') ? 'dashboard-full' : ''}
+          order={sectionOrder('challenge')}
+        />
+      )}
+
       {/* ——— VITAL STATS ——— */}
       {!layout.hidden.includes('vitals') && (
       <section className={sectionClass('vitals')} style={{ padding: '20px', marginBottom: '20px', order: sectionOrder('vitals') }}>
@@ -773,15 +838,41 @@ export const Dashboard = () => {
       {/* ——— ACHIEVEMENTS ——— */}
       {!layout.hidden.includes('achievements') && (
       <section className={sectionClass('achievements')} style={{ padding: '20px', marginBottom: '20px', order: sectionOrder('achievements') }}>
-        <h3 style={{ fontSize: '17px', marginBottom: '12px' }}>{t('dashboard.achievements')}</h3>
+        <div className="achv-head">
+          <h3 style={{ fontSize: '17px', margin: 0 }}>{t('dashboard.achievements')}</h3>
+          <span className="game-badge">
+            <Award size={12} /> {(user.achievements || []).length}/{ACHIEVEMENTS.length}
+          </span>
+        </div>
         {(user.achievements || []).length > 0 ? (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {(user.achievements || []).map((id, index) => (
-              <div key={index} className="card" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Award size={18} color="var(--accent)" />
-                <span style={{ fontSize: '13px', fontWeight: 600 }}>{ACHIEVEMENT_LABELS[id]?.[lang === 'en' ? 'en' : 'pl'] ?? id}</span>
-              </div>
-            ))}
+          <div className="achv-list">
+            {sortAchievements(Array.from(new Set(user.achievements || []))).map(id => {
+              const achievement = getAchievement(id);
+              const color = achievementRarityColor(achievement?.rarity ?? 'Common');
+              const label = achievement?.label[lang === 'en' ? 'en' : 'pl'] ?? ACHIEVEMENT_LABELS[id]?.[lang === 'en' ? 'en' : 'pl'] ?? id;
+              const title = achievement?.title ? achievement.title[lang === 'en' ? 'en' : 'pl'] : null;
+              const isSelected = gamification.title === id;
+              return (
+                <div key={id} className={`achv-row${isSelected ? ' is-selected' : ''}`} style={{ borderColor: `${color}55` }}>
+                  <span className="achv-dot" style={{ background: color }} aria-hidden="true" />
+                  <div className="achv-copy">
+                    <strong>{label}</strong>
+                    <span>{achievement?.desc[lang === 'en' ? 'en' : 'pl'] ?? ''}</span>
+                  </div>
+                  {title && (
+                    <button
+                      type="button"
+                      className={`achv-title-btn${isSelected ? ' is-active' : ''}`}
+                      onClick={() => void setPlayerTitle(isSelected ? null : id)}
+                      title={title}
+                    >
+                      {isSelected ? <Check size={12} /> : <Sparkles size={12} />}
+                      {title}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '18px 8px', textAlign: 'center' }}>
@@ -795,7 +886,12 @@ export const Dashboard = () => {
       {/* ——— EQUIPMENT ——— */}
       {!layout.hidden.includes('equipment') && (
       <section className="dashboard-full" style={{ marginBottom: '20px', order: sectionOrder('equipment') }}>
-        <h3 style={{ fontSize: '17px', marginBottom: '14px' }}>{t('dashboard.combatEquip')}</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: '14px', flexWrap: 'wrap' }}>
+          <h3 style={{ fontSize: '17px', margin: 0 }}>{t('dashboard.combatEquip')}</h3>
+          <span className="game-badge" title={t('gamification.equipmentBonusHint')}>
+            <Zap size={12} /> +{equipmentBonus.xpPercent}% EXP · {equipmentBonus.lootChancePercent}% {t('gamification.lootShort')}
+          </span>
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(88px, 1fr))', gap: '8px', marginBottom: '14px' }}>
           {(['weapon', 'armor', 'accessory'] as const).map(slot => {

@@ -1,5 +1,9 @@
 export const DASHBOARD_SECTION_IDS = [
   'streak',
+  'daily',
+  'quests',
+  'season',
+  'challenge',
   'vitals',
   'heatmap',
   'achievements',
@@ -41,7 +45,14 @@ export const normalizeDashboardLayout = (value: unknown): DashboardLayout => {
   }
 
   for (const id of DASHBOARD_SECTION_IDS) {
-    if (!seen.has(id)) order.push(id);
+    if (seen.has(id)) continue;
+    // Brakujące sekcje wstawiamy w miejscu wynikającym z domyślnej kolejności,
+    // zamiast doklejać je na koniec zapisanego układu.
+    const defaultIndex = DASHBOARD_SECTION_IDS.indexOf(id);
+    const insertAt = order.findIndex(existing => DASHBOARD_SECTION_IDS.indexOf(existing) > defaultIndex);
+    if (insertAt === -1) order.push(id);
+    else order.splice(insertAt, 0, id);
+    seen.add(id);
   }
 
   const hidden = Array.isArray(raw.hidden)
@@ -54,7 +65,7 @@ export const normalizeDashboardLayout = (value: unknown): DashboardLayout => {
 export const getVisibleSections = (layout: DashboardLayout): DashboardSectionId[] =>
   layout.order.filter(id => !layout.hidden.includes(id));
 
-export const FULL_WIDTH_SECTIONS = ['equipment', 'muscles'] as const;
+export const FULL_WIDTH_SECTIONS = ['quests', 'season', 'equipment', 'muscles'] as const;
 
 const isFullWidthSection = (id: DashboardSectionId): boolean =>
   (FULL_WIDTH_SECTIONS as readonly string[]).includes(id);

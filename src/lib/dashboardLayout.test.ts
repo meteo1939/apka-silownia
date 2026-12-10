@@ -23,7 +23,18 @@ describe('dashboardLayout', () => {
       hidden: ['muscles', 'muscles', 'unknown'],
     });
 
-    expect(layout.order).toEqual(['heatmap', 'streak', ...DASHBOARD_SECTION_IDS.filter(id => id !== 'heatmap' && id !== 'streak')]);
+    expect(layout.order).toEqual([
+      'daily',
+      'quests',
+      'season',
+      'challenge',
+      'vitals',
+      'heatmap',
+      'streak',
+      'achievements',
+      'equipment',
+      'muscles',
+    ]);
     expect(layout.hidden).toEqual(['muscles']);
   });
 
@@ -31,6 +42,10 @@ describe('dashboardLayout', () => {
     const layout = normalizeDashboardLayout({ hidden: ['vitals', 'equipment'] });
     expect(getVisibleSections(layout)).toEqual([
       'streak',
+      'daily',
+      'quests',
+      'season',
+      'challenge',
       'heatmap',
       'achievements',
       'muscles',
@@ -39,13 +54,13 @@ describe('dashboardLayout', () => {
 
   it('computes visible section order and ignores hidden sections', () => {
     const layout = normalizeDashboardLayout({ hidden: ['streak'] });
-    expect(getSectionOrder(layout, 'vitals')).toBe(1);
+    expect(getSectionOrder(layout, 'vitals')).toBe(5);
     expect(getSectionOrder(layout, 'streak')).toBe(DASHBOARD_SECTION_IDS.length + 1);
   });
 
   it('moves sections without leaving the bounds', () => {
     const moved = moveSection(DEFAULT_DASHBOARD_LAYOUT, 'streak', 1);
-    expect(moved.order.slice(0, 2)).toEqual(['vitals', 'streak']);
+    expect(moved.order.slice(0, 2)).toEqual(['daily', 'streak']);
     expect(moveSection(DEFAULT_DASHBOARD_LAYOUT, 'streak', -1)).toBe(DEFAULT_DASHBOARD_LAYOUT);
     expect(moveSection(DEFAULT_DASHBOARD_LAYOUT, 'muscles', 1)).toBe(DEFAULT_DASHBOARD_LAYOUT);
   });
@@ -58,7 +73,7 @@ describe('dashboardLayout', () => {
 
   it('widens a half-width section when it would be left alone', () => {
     const defaultWide = getWideSections(DEFAULT_DASHBOARD_LAYOUT);
-    expect([...defaultWide]).toEqual(['equipment', 'muscles']);
+    expect([...defaultWide]).toEqual(['quests', 'season', 'equipment', 'muscles']);
 
     const withoutVitals = normalizeDashboardLayout({ hidden: ['vitals'] });
     expect(getWideSections(withoutVitals).has('achievements')).toBe(true);
@@ -66,9 +81,20 @@ describe('dashboardLayout', () => {
 
   it('widens a half-width section that precedes a full-width section', () => {
     const custom = normalizeDashboardLayout({
-      order: ['streak', 'equipment', 'vitals', 'heatmap', 'achievements', 'muscles'],
+      order: [
+        'daily',
+        'equipment',
+        'streak',
+        'quests',
+        'season',
+        'challenge',
+        'vitals',
+        'heatmap',
+        'achievements',
+        'muscles',
+      ],
     });
-    expect(getWideSections(custom).has('streak')).toBe(true);
+    expect(getWideSections(custom).has('daily')).toBe(true);
     expect(getWideSections(custom).has('equipment')).toBe(true);
   });
 });

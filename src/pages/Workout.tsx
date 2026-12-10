@@ -24,6 +24,10 @@ import { pluralize } from '../lib/plural';
 import { EXERCISE_DB } from '../lib/exercises';
 import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
 import type { WorkoutPlanSuggestion } from '../lib/coach/planTypes';
+import { getEquipmentBonus, rollWorkoutLoot } from '../lib/gamification/equipmentBonuses';
+import { getSeasonState } from '../lib/gamification/season';
+import { SUGGESTED_PLAN_ID, getWeekQuestStatus } from '../lib/gamification/quests';
+import { getAchievement } from '../lib/gamification/achievements';
 import {
   clearActiveWorkout,
   computeSessionStats,
@@ -100,12 +104,18 @@ const MUSCLE_TABS = ['All', 'Chest', 'Back', 'Legs', 'Arms', 'Shoulders', 'Core'
 
 interface WorkoutResult {
   exp: number;
+  bonusXp: number;
+  bonusPercent: number;
   muscles: string[];
   volume: number;
   sets: number;
   duration: number;
   prs: WorkoutPr[];
   loot: { name: string; stat: string; value: number; rarity: string } | null;
+  achievements: string[];
+  titles: string[];
+  quests: { id: string; label: string; coins: number; xp: number }[];
+  season: { level: number; xp: number; xpForNextLevel: number; xpIntoLevel: number };
 }
 
 const uid = (prefix: string) => `${prefix}_${crypto.randomUUID()}`;
@@ -156,6 +166,8 @@ export const Workout = () => {
   const lootItem = useAuthStore(state => state.lootItem);
   const onboarding = useAuthStore(state => state.onboarding);
   const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
+  const gamification = useAuthStore(state => state.gamification);
+  const syncAchievements = useAuthStore(state => state.syncAchievements);
 
   const [active, setActive] = useState<ActiveWorkout | null>(() => (
     user ? readActiveWorkout(user.id) : null
@@ -299,6 +311,7 @@ export const Workout = () => {
     const next: ActiveWorkout = {
       id: crypto.randomUUID(),
       name: plan.title,
+      planId: SUGGESTED_PLAN_ID,
       startedAt: new Date().toISOString(),
       exercises: plan.exercises.map(exercise => (
         buildExercise(exercise.name, exercise.muscle, exercise.reps, exercise.sets)
@@ -420,6 +433,18 @@ export const Workout = () => {
   const finishWorkout = async () => {
     if (!active || !stats || !user || saving) return;
     setSaving(true);
+    const questLocale = lang === 'en' ? 'en' : 'pl';
+    const equipmentBonus = getEquipmentBonus(user.equipped);
+    const bonusXp = Math.round((stats.expGained * equipmentBonus.xpPercent) / 100);
+
+    const questsBefore = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      history,
+      gamification.quests.claimed,
+      user.streak,
+      questLocale
+    );
+
     const completedAt = new Date().toISOString();
     const workout: WorkoutLog = {
       id: active.id,
@@ -434,7 +459,7 @@ export const Workout = () => {
       rpe: sessionRpe,
       totalVolume: stats.totalVolume,
       totalSets: stats.totalSets,
-      expGained: stats.expGained,
+      expGained: stats.expGained + bonusXp,
       prs: stats.prs,
     };
 
@@ -451,9 +476,33 @@ export const Workout = () => {
       setNotice(t('workout.savedOffline'));
     }
 
+    const earnedAchievements = saved.pendingSync ? [] : await syncAchievements();
+    const titles = earnedAchievements
+      .map(id => getAchievement(id)?.title?.[lang === 'en' ? 'en' : 'pl'])
+      .filter((title): title is string => Boolean(title));
+
+    const logsAfter = [saved, ...history];
+    const questsAfter = getWeekQuestStatus(
+      gamification.quests.weekStart,
+      logsAfter,
+      gamification.quests.claimed,
+      user.streak,
+      questLocale
+    );
+    const completedQuests = questsAfter
+      .filter((status, index) => status.done && !questsBefore[index]?.done)
+      .map(status => ({
+        id: status.quest.id,
+        label: status.quest.label[questLocale],
+        coins: status.quest.coins,
+        xp: status.quest.xp,
+      }));
+    const seasonAfter = getSeasonState(logsAfter, gamification.season);
+
     let loot: WorkoutResult['loot'] = null;
-    if (Math.random() < 0.3) {
-      const item = generateRandomItem();
+    const roll = rollWorkoutLoot(equipmentBonus);
+    if (roll.hit) {
+      const item = generateRandomItem(roll.forcedRarity);
       await lootItem(item);
       loot = {
         name: item.name,
@@ -470,12 +519,23 @@ export const Workout = () => {
     setActive(null);
     setResult({
       exp: saved.expGained,
+      bonusXp,
+      bonusPercent: equipmentBonus.xpPercent,
       muscles: saved.muscles,
       volume: saved.totalVolume,
       sets: saved.totalSets,
       duration: saved.durationSec,
       prs: saved.prs,
       loot,
+      achievements: earnedAchievements,
+      titles,
+      quests: completedQuests,
+      season: {
+        level: seasonAfter.level,
+        xp: seasonAfter.xp,
+        xpForNextLevel: seasonAfter.xpForNextLevel,
+        xpIntoLevel: seasonAfter.xpIntoLevel,
+      },
     });
   };
 
@@ -1226,6 +1286,14 @@ export const Workout = () => {
               <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--accent)' }}>+{result.exp} EXP</span>
             </div>
 
+            {result.bonusXp > 0 && (
+              <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '-6px 0 10px' }}>
+                {t('workout.expBonus')
+                  .replace('{bonus}', String(result.bonusXp))
+                  .replace('{percent}', String(result.bonusPercent))}
+              </p>
+            )}
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
               <div className="progress-stat" style={{ padding: 10 }}><span>{t('workout.setsCount')}</span><strong style={{ fontSize: 18 }}>{result.sets}</strong></div>
               <div className="progress-stat" style={{ padding: 10 }}><span>{t('workout.volume')}</span><strong style={{ fontSize: 18 }}>{result.volume.toLocaleString(locale)}</strong></div>
@@ -1253,6 +1321,66 @@ export const Workout = () => {
                 ))}
               </div>
             )}
+
+            {result.quests.length > 0 && (
+              <div className="result-rewards" aria-label={t('gamification.questTitle')}>
+                <div className="label" style={{ marginBottom: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+                  <Check size={14} color="var(--accent)" /> {t('workout.questsCompleted')}
+                </div>
+                {result.quests.map(quest => (
+                  <div key={quest.id} className="result-reward-row">
+                    <span>{quest.label}</span>
+                    <span className="result-reward-value">
+                      +{quest.coins} {t('gamification.gold')} · +{quest.xp} EXP
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {result.achievements.length > 0 && (
+              <div className="result-rewards" aria-label={t('dashboard.achievements')}>
+                <div className="label" style={{ marginBottom: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+                  <Trophy size={14} color="var(--accent)" /> {t('workout.achievementsUnlocked')}
+                </div>
+                {result.achievements.map(id => {
+                  const achievement = getAchievement(id);
+                  return (
+                    <div key={id} className="result-reward-row">
+                      <span>{achievement?.label[lang === 'en' ? 'en' : 'pl'] ?? id}</span>
+                      <span className="result-reward-value">
+                        {t(`dashboard.rarity.${achievement?.rarity ?? 'Common'}`, achievement?.rarity ?? 'Common')}
+                      </span>
+                    </div>
+                  );
+                })}
+                {result.titles.length > 0 && (
+                  <p className="result-title-unlock">
+                    {t('workout.titleUnlocked')} {result.titles.join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="result-season">
+              <div className="result-season-head">
+                <span>{t('gamification.seasonShort')} {result.season.level}/30</span>
+                <span>
+                  {result.season.level >= 30
+                    ? 'MAX'
+                    : `${result.season.xpIntoLevel}/${result.season.xpForNextLevel} XP`}
+                </span>
+              </div>
+              <div className="result-season-bar">
+                <span
+                  style={{
+                    width: result.season.level >= 30
+                      ? '100%'
+                      : `${Math.min(100, Math.round((result.season.xpIntoLevel / Math.max(1, result.season.xpForNextLevel)) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
 
             {result.loot && (
               <div style={{

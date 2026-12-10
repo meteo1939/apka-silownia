@@ -8467,3 +8467,722 @@ input:-webkit-autofill:focus {
     display: none;
   }
 }
+
+/* ——— Gamification cards ——— */
+.game-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(150deg, var(--accent-soft), transparent 52%),
+    var(--surface);
+}
+
+.game-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.game-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.game-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.game-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.game-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.game-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.game-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.game-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.game-privacy svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.hero-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title-inline {
+  color: var(--accent);
+}
+
+/* Daily bonus */
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.daily-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.daily-cell.is-done {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.daily-cell.is-next {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-border) inset;
+  color: var(--text);
+}
+
+.daily-day {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.daily-reward {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.daily-amount {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.daily-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.daily-actions .btn {
+  padding: 9px 14px;
+  font-size: 12px;
+}
+
+/* Weekly quests */
+.quest-list {
+  display: grid;
+  gap: 8px;
+}
+
+.quest-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.quest-row.is-done {
+  border-color: var(--accent-border);
+}
+
+.quest-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.quest-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quest-label {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.quest-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.quest-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.quest-reward-xp {
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.quest-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quest-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.quest-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+.quest-count {
+  font-size: 10px;
+  color: var(--text-muted);
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.quest-state.is-claimed {
+  color: var(--accent);
+}
+
+.quest-claim {
+  padding: 5px 10px !important;
+  font-size: 10.5px !important;
+}
+
+.quest-chest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.quest-chest.is-ready {
+  border-style: solid;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.quest-chest-copy {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent);
+}
+
+.quest-chest-copy div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--text);
+}
+
+.quest-chest-copy strong {
+  font-size: 12px;
+}
+
+.quest-chest-copy span {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.quest-chest .btn {
+  padding: 7px 12px;
+  font-size: 11px;
+}
+
+/* Season pass */
+.season-progress {
+  margin-bottom: 10px;
+}
+
+.season-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+.season-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.season-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.35s ease;
+}
+
+.season-track {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+  scrollbar-width: thin;
+}
+
+.season-node {
+  flex: 0 0 30px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.season-node-level {
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.season-node.is-unlocked {
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.season-node.is-claimed {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.season-node.is-milestone {
+  flex-basis: 36px;
+}
+
+.season-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.season-actions .btn {
+  padding: 8px 13px;
+  font-size: 11.5px;
+}
+
+/* Friend challenge */
+.challenge-versus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  margin-bottom: 9px;
+}
+
+.challenge-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.challenge-side strong {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.challenge-side span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.challenge-side.is-rival {
+  text-align: right;
+}
+
+.challenge-vs {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+
+.challenge-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.challenge-actions .btn {
+  padding: 8px 13px;
+  font-size: 11.5px;
+}
+
+.challenge-setup {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.challenge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 120px;
+}
+
+.challenge-field span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.challenge-field select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.challenge-setup .btn {
+  padding: 9px 13px;
+  font-size: 11.5px;
+}
+
+.challenge-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.challenge-empty p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+/* Achievements */
+.achv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.achv-list {
+  display: grid;
+  gap: 6px;
+}
+
+.achv-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.achv-row.is-selected {
+  background: var(--accent-soft);
+}
+
+.achv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+}
+
+.achv-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.achv-copy strong {
+  font-size: 12px;
+}
+
+.achv-copy span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.achv-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.achv-title-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.achv-title-btn.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Arena divisions */
+.arena-division {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.arena-division-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+
+.arena-division-head strong {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.arena-division-next {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.arena-division-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.arena-division-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* Workout result extras */
+.result-rewards {
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.result-reward-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  padding: 3px 0;
+}
+
+.result-reward-value {
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.result-title-unlock {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.result-season {
+  margin-bottom: 13px;
+  text-align: left;
+}
+
+.result-season-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.result-season-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.result-season-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .game-card {
+    padding: 16px;
+  }
+
+  .daily-grid {
+    gap: 4px;
+  }
+
+  .daily-cell {
+    padding: 7px 2px;
+  }
+
+  .daily-amount {
+    font-size: 9px;
+  }
+
+  .quest-claim {
+    padding: 5px 8px !important;
+  }
+
+  .challenge-setup {
+    align-items: stretch;
+  }
+
+  .challenge-field {
+    min-width: 100%;
+  }
+}

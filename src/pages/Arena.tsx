@@ -4,6 +4,7 @@ import { Navigation } from '../components/Navigation';
 import { useToast } from '../components/toastContext';
 import { useTranslation } from '../lib/translations';
 import { Swords, Heart, Search, Flame, Trophy, Cpu, Eye, Coins } from 'lucide-react';
+import { getDivisionProgress } from '../lib/gamification/arenaRanks';
 
 interface CombatStats {
   name: string;
@@ -286,6 +287,9 @@ export const Arena = () => {
 
   const playerBaseTotalSum = Object.values(user.muscleStats).reduce((acc, curr) => acc + curr.level, 0);
   const myLeague = getPrestigeRank(user.prestige || 0);
+  const division = getDivisionProgress(user.prestige || 0);
+  const divisionName = division.division.name[lang === 'en' ? 'en' : 'pl'];
+  const nextDivisionName = division.next?.name[lang === 'en' ? 'en' : 'pl'] ?? null;
 
   const today = new Date().toLocaleDateString();
   let currentFightsLeft = user.arenaFightsLeft ?? 5;
@@ -582,6 +586,30 @@ export const Arena = () => {
           </div>
         </div>
       </header>
+
+      <section className="arena-division" aria-label={t('arena.division')}>
+        <div className="arena-division-head">
+          <span className="eyebrow">{t('arena.division')}</span>
+          <strong style={{ color: division.division.color }}>{divisionName}</strong>
+          <span className="arena-division-next">
+            {nextDivisionName
+              ? t('arena.divisionNext')
+                  .replace('{points}', String(division.pointsToNext))
+                  .replace('{division}', nextDivisionName)
+              : t('arena.divisionMax')}
+          </span>
+        </div>
+        <div
+          className="arena-division-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={division.progress}
+          aria-label={t('arena.divisionProgress')}
+        >
+          <span style={{ width: `${division.progress}%`, background: division.division.color }} />
+        </div>
+      </section>
 
       {/* LOBBY / SEARCH SCREEN */}
       {!player || !enemy ? (
