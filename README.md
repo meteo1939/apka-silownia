@@ -115,6 +115,8 @@ supabase/migrations/20261117182000_security_hardening.sql
 supabase/migrations/20261118120000_profiles_select_own.sql
 supabase/migrations/20261122120000_account_deletion_and_meal_macros.sql
 supabase/migrations/20261209140000_ai_coach.sql
+supabase/migrations/20261210130000_ai_coach_hardening.sql
+supabase/migrations/20261210131000_ai_quota_user_param.sql
 ```
 
 Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()` oraz tabele i limity opcjonalnego asystenta AI. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
