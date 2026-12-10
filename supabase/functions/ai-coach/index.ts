@@ -9,6 +9,7 @@ const CORS_HEADERS = {
 
 const MUSCLES = ["Chest", "Back", "Legs", "Arms", "Core", "Shoulders"] as const;
 const PROMPT_VERSION = Deno.env.get("AI_PROMPT_VERSION") ?? "weekly-v3";
+const PLAN_PROMPT_VERSION = Deno.env.get("AI_PLAN_PROMPT_VERSION") ?? "plan-v1";
 const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b";
 // `grok` to tymczasowy fallback dla literówki w nazwie sekretu.
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? Deno.env.get("grok");
@@ -20,6 +21,8 @@ const FORBIDDEN = /(diagnoz|chorob|chorobę|lek\b|gwarantuj|100\s*%|głodówk|st
 
 type Locale = "pl" | "en";
 type Muscle = typeof MUSCLES[number];
+type AiKind = "weekly_review" | "workout_plan";
+type Equipment = "none" | "dumbbells" | "full_gym";
 
 interface CoachContext {
   version: 1;
@@ -27,7 +30,7 @@ interface CoachContext {
   weekKey: string;
   goal: "mass" | "cut" | "maintain";
   level: "beginner" | "intermediate" | "advanced";
-  equipment: "none" | "dumbbells" | "full_gym";
+  equipment: Equipment;
   daysPerWeek: number;
   targetCalories: number;
   targetProtein: number;
@@ -47,6 +50,18 @@ interface CoachContext {
   prCount7d: number;
 }
 
+interface PlanContext {
+  version: 1;
+  locale: Locale;
+  muscles: Muscle[];
+  goal: "mass" | "cut" | "maintain";
+  level: "beginner" | "intermediate" | "advanced";
+  equipment: Equipment;
+  daysPerWeek: number;
+  muscleSets: Record<Muscle, number>;
+  daysSinceMuscle: Record<Muscle, number | null>;
+}
+
 interface CoachInsight {
   headline: string;
   summary: string;
@@ -54,6 +69,61 @@ interface CoachInsight {
   warning?: string;
   model?: string;
 }
+
+interface PlanExercise {
+  name: string;
+  muscle: Muscle;
+  sets: number;
+  reps: number;
+}
+
+interface PlanPayload {
+  title: string;
+  summary: string;
+  exercises: PlanExercise[];
+  warning?: string;
+}
+
+const EQUIPMENT_RANK: Record<Equipment, number> = {
+  none: 0,
+  dumbbells: 1,
+  full_gym: 2,
+};
+
+const EXERCISE_CATALOG: { name: string; muscle: Muscle; equipment: Equipment }[] = [
+  { name: "Wyciskanie sztangi leżąc", muscle: "Chest", equipment: "full_gym" },
+  { name: "Pompki klasyczne", muscle: "Chest", equipment: "none" },
+  { name: "Rozpiętki z hantlami", muscle: "Chest", equipment: "dumbbells" },
+  { name: "Wyciskanie hantli na skosie dodatnim", muscle: "Chest", equipment: "dumbbells" },
+  { name: "Pompki na podwyższeniu", muscle: "Chest", equipment: "none" },
+  { name: "Podciąganie na drążku", muscle: "Back", equipment: "full_gym" },
+  { name: "Wiosłowanie sztangą w opadzie", muscle: "Back", equipment: "full_gym" },
+  { name: "Ściąganie drążka wyciągu górnego", muscle: "Back", equipment: "full_gym" },
+  { name: "Martwy ciąg klasyczny", muscle: "Back", equipment: "full_gym" },
+  { name: "Wiosłowanie australijskie", muscle: "Back", equipment: "none" },
+  { name: "Superman", muscle: "Back", equipment: "none" },
+  { name: "Przysiad ze sztangą", muscle: "Legs", equipment: "full_gym" },
+  { name: "Martwy ciąg rumuński", muscle: "Legs", equipment: "full_gym" },
+  { name: "Wypychanie ciężaru na suwnicy", muscle: "Legs", equipment: "full_gym" },
+  { name: "Wspięcia na palce stojąc", muscle: "Legs", equipment: "dumbbells" },
+  { name: "Przysiad z masą ciała", muscle: "Legs", equipment: "none" },
+  { name: "Przysiad bułgarski", muscle: "Legs", equipment: "none" },
+  { name: "Uginanie przedramion z hantlami", muscle: "Arms", equipment: "dumbbells" },
+  { name: "Prostowanie ramion na wyciągu (triceps)", muscle: "Arms", equipment: "full_gym" },
+  { name: "Uginanie młotkowe z hantlami", muscle: "Arms", equipment: "dumbbells" },
+  { name: "Wyciskanie francuskie", muscle: "Arms", equipment: "dumbbells" },
+  { name: "Pompki diamentowe", muscle: "Arms", equipment: "none" },
+  { name: "Pompki na krzesłach (dipy)", muscle: "Arms", equipment: "none" },
+  { name: "Wyciskanie żołnierskie", muscle: "Shoulders", equipment: "dumbbells" },
+  { name: "Wznosy hantli bokiem", muscle: "Shoulders", equipment: "dumbbells" },
+  { name: "Wznosy hantli w opadzie tułowia", muscle: "Shoulders", equipment: "dumbbells" },
+  { name: "Face Pulls", muscle: "Shoulders", equipment: "full_gym" },
+  { name: "Pompki w podporze (pike)", muscle: "Shoulders", equipment: "none" },
+  { name: "Unoszenie ramion w leżeniu przodem", muscle: "Shoulders", equipment: "none" },
+  { name: "Skłony tułowia (brzuszki)", muscle: "Core", equipment: "none" },
+  { name: "Plank (Deska)", muscle: "Core", equipment: "none" },
+  { name: "Wznosy nóg w zwisie", muscle: "Core", equipment: "full_gym" },
+];
 
 function clampInt(value: string | null, fallback: number, min: number, max: number): number {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -71,17 +141,22 @@ function integerIn(value: unknown, min: number, max: number, fallback = 0): numb
   return Math.round(numberIn(value, min, max, fallback));
 }
 
+function strictInt(value: unknown, min: number, max: number): number | null {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) return null;
+  return parsed;
+}
+
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value)
     ? value as T
     : fallback;
 }
 
-function sanitizeContext(raw: unknown): CoachContext {
-  if (!raw || typeof raw !== "object") throw new Error("invalid_context");
-  const value = raw as Record<string, unknown>;
-  if (value.version !== 1) throw new Error("invalid_context");
-
+function muscleMaps(value: Record<string, unknown>): {
+  muscleSets: Record<Muscle, number>;
+  daysSinceMuscle: Record<Muscle, number | null>;
+} {
   const muscleSetsRaw = value.muscleSets && typeof value.muscleSets === "object"
     ? value.muscleSets as Record<string, unknown>
     : {};
@@ -98,6 +173,14 @@ function sanitizeContext(raw: unknown): CoachContext {
     const entry = daysRaw[muscle];
     return [muscle, entry === null || entry === undefined ? null : integerIn(entry, 0, 3650)];
   })) as Record<Muscle, number | null>;
+
+  return { muscleSets, daysSinceMuscle };
+}
+
+function sanitizeContext(raw: unknown): CoachContext {
+  if (!raw || typeof raw !== "object") throw new Error("invalid_context");
+  const value = raw as Record<string, unknown>;
+  if (value.version !== 1) throw new Error("invalid_context");
 
   return {
     version: 1,
@@ -118,8 +201,7 @@ function sanitizeContext(raw: unknown): CoachContext {
     workoutsThisWeek: integerIn(value.workoutsThisWeek, 0, 50),
     totalVolume: integerIn(value.totalVolume, 0, 10_000_000),
     totalSets: integerIn(value.totalSets, 0, 1_000),
-    muscleSets,
-    daysSinceMuscle,
+    ...muscleMaps(value),
     lastWorkoutDaysAgo: value.lastWorkoutDaysAgo === null || value.lastWorkoutDaysAgo === undefined
       ? null
       : integerIn(value.lastWorkoutDaysAgo, 0, 3650),
@@ -130,6 +212,38 @@ function sanitizeContext(raw: unknown): CoachContext {
     todayProtein: integerIn(value.todayProtein, 0, 1_000),
     prCount7d: integerIn(value.prCount7d, 0, 100),
   };
+}
+
+function sanitizePlanContext(raw: unknown): PlanContext {
+  if (!raw || typeof raw !== "object") throw new Error("invalid_context");
+  const value = raw as Record<string, unknown>;
+  if (value.version !== 1) throw new Error("invalid_context");
+
+  const musclesRaw = Array.isArray(value.muscles) ? value.muscles : [];
+  const muscles = Array.from(new Set(
+    musclesRaw.filter((muscle): muscle is Muscle => (
+      typeof muscle === "string" && (MUSCLES as readonly string[]).includes(muscle)
+    )),
+  ));
+  if (muscles.length < 1 || muscles.length > MUSCLES.length) {
+    throw new Error("invalid_context");
+  }
+
+  return {
+    version: 1,
+    locale: oneOf(value.locale, ["pl", "en"] as const, "pl"),
+    muscles,
+    goal: oneOf(value.goal, ["mass", "cut", "maintain"] as const, "maintain"),
+    level: oneOf(value.level, ["beginner", "intermediate", "advanced"] as const, "beginner"),
+    equipment: oneOf(value.equipment, ["none", "dumbbells", "full_gym"] as const, "full_gym"),
+    daysPerWeek: integerIn(value.daysPerWeek, 1, 7, 3),
+    ...muscleMaps(value),
+  };
+}
+
+function catalogFor(equipment: Equipment) {
+  const maxRank = EQUIPMENT_RANK[equipment];
+  return EXERCISE_CATALOG.filter(exercise => EQUIPMENT_RANK[exercise.equipment] <= maxRank);
 }
 
 function json(body: unknown, status = 200): Response {
@@ -210,7 +324,61 @@ function parseModelJson(text: string): CoachInsight | null {
   };
 }
 
-function systemPrompt(locale: Locale): string {
+function parsePlanJson(text: string, context: PlanContext): PlanPayload | null {
+  const cleaned = text.trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object") return null;
+
+  const value = raw as Record<string, unknown>;
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+  const warning = typeof value.warning === "string" ? value.warning.trim() : undefined;
+  if (title.length < 1 || title.length > 90) return null;
+  if (summary.length < 1 || summary.length > 400) return null;
+  if (warning !== undefined && (warning.length < 1 || warning.length > 240)) return null;
+  if (!Array.isArray(value.exercises)) return null;
+
+  const catalog = new Map(catalogFor(context.equipment).map(exercise => [exercise.name, exercise]));
+  const selected = new Set(context.muscles);
+  const seen = new Set<string>();
+  const exercises: PlanExercise[] = [];
+
+  for (const entry of value.exercises) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    const definition = catalog.get(name);
+    if (!definition || !selected.has(definition.muscle) || seen.has(name)) continue;
+
+    const sets = strictInt(item.sets, 2, 5);
+    const reps = strictInt(item.reps, 5, 30);
+    if (sets === null || reps === null) continue;
+
+    seen.add(name);
+    exercises.push({ name, muscle: definition.muscle, sets, reps });
+  }
+
+  if (exercises.length < 2 || exercises.length > 6) return null;
+  const covered = new Set(exercises.map(exercise => exercise.muscle));
+  if (!context.muscles.every(muscle => covered.has(muscle))) return null;
+  if (FORBIDDEN.test([title, summary, ...exercises.map(exercise => exercise.name)].join(" "))) return null;
+
+  return { title, summary, exercises, warning };
+}
+
+function systemPromptWeekly(locale: Locale): string {
   const language = locale === "en" ? "English" : "Polish";
   const warning = locale === "en" ? "not medical advice" : "to nie jest porada medyczna";
   return [
@@ -228,7 +396,38 @@ function systemPrompt(locale: Locale): string {
   ].join(" ");
 }
 
-async function callGroq(context: CoachContext): Promise<string | null> {
+function systemPromptPlan(locale: Locale): string {
+  const language = locale === "en" ? "English" : "Polish";
+  const warning = locale === "en" ? "not medical advice" : "to nie jest porada medyczna";
+  return [
+    "You are the workout planner in FitQuest. You are not a doctor or physiotherapist.",
+    "Build today's strength workout only for the muscles listed in context.muscles.",
+    "Use ONLY exercise names from the supplied catalog. Never invent exercises.",
+    "Respect context.equipment and context.level; use daysSinceMuscle to avoid overloading a muscle trained today.",
+    "Prefer 1-2 exercises per selected muscle, compounds first, for 2-6 exercises total.",
+    "Sets must be between 2 and 5; reps between 5 and 30. For core exercises 15-30 reps is fine.",
+    "Do not diagnose, do not promise results, do not recommend extreme training.",
+    `Answer in ${language}.`,
+    "Return only JSON with exactly these keys:",
+    `{"title":"short plan title","summary":"1-3 sentences","exercises":[{"name":"exact catalog name","sets":3,"reps":10}],"warning":"${warning}"}`,
+  ].join(" ");
+}
+
+function userPayload(kind: AiKind, context: CoachContext | PlanContext): string {
+  if (kind === "weekly_review") {
+    return JSON.stringify({ kind, context });
+  }
+  return JSON.stringify({
+    kind,
+    context,
+    catalog: catalogFor((context as PlanContext).equipment),
+  });
+}
+
+async function callGroq(
+  kind: AiKind,
+  context: CoachContext | PlanContext,
+): Promise<string | null> {
   const apiKey = GROQ_API_KEY;
   if (!apiKey) {
     console.warn("ai_coach groq_key_missing");
@@ -240,15 +439,19 @@ async function callGroq(context: CoachContext): Promise<string | null> {
   // pustą generację, druga próba idzie bez response_format, a parser i tak
   // wyciąga JSON z odpowiedzi.
   let jsonMode = true;
+  const maxTokens = kind === "weekly_review" ? 1200 : 1100;
+  const system = kind === "weekly_review"
+    ? systemPromptWeekly(context.locale)
+    : systemPromptPlan(context.locale);
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const body: Record<string, unknown> = {
       model: GROQ_MODEL,
       temperature: 0.2,
-      max_tokens: 1200,
+      max_tokens: maxTokens,
       messages: [
-        { role: "system", content: systemPrompt(context.locale) },
-        { role: "user", content: JSON.stringify({ kind: "weekly_review", context }) },
+        { role: "system", content: system },
+        { role: "user", content: userPayload(kind, context) },
       ],
     };
     if (jsonMode) body.response_format = { type: "json_object" };
@@ -288,10 +491,17 @@ async function callGroq(context: CoachContext): Promise<string | null> {
   return null;
 }
 
-async function callCloudflare(context: CoachContext): Promise<string | null> {
+async function callCloudflare(
+  kind: AiKind,
+  context: CoachContext | PlanContext,
+): Promise<string | null> {
   const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
   const apiToken = Deno.env.get("CLOUDFLARE_API_TOKEN");
   if (!accountId || !apiToken) return null;
+
+  const system = kind === "weekly_review"
+    ? systemPromptWeekly(context.locale)
+    : systemPromptPlan(context.locale);
 
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CLOUDFLARE_MODEL}`,
@@ -303,11 +513,11 @@ async function callCloudflare(context: CoachContext): Promise<string | null> {
       },
       body: JSON.stringify({
         messages: [
-          { role: "system", content: systemPrompt(context.locale) },
-          { role: "user", content: JSON.stringify({ kind: "weekly_review", context }) },
+          { role: "system", content: system },
+          { role: "user", content: userPayload(kind, context) },
         ],
         temperature: 0.2,
-        max_tokens: 420,
+        max_tokens: kind === "weekly_review" ? 420 : 900,
       }),
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     }
@@ -387,17 +597,29 @@ Deno.serve(async (request: Request) => {
   } catch {
     return json({ error: "invalid_body" }, 400);
   }
-  if (body.kind !== "weekly_review") return json({ error: "unsupported_kind" }, 400);
 
-  let context: CoachContext;
+  const kind = body.kind;
+  if (kind !== "weekly_review" && kind !== "workout_plan") {
+    return json({ error: "unsupported_kind" }, 400);
+  }
+
+  let weeklyContext: CoachContext | null = null;
+  let planContext: PlanContext | null = null;
+  let periodKey = "";
+  let contextHash = "";
+
   try {
-    context = sanitizeContext(body.context);
+    if (kind === "weekly_review") {
+      weeklyContext = sanitizeContext(body.context);
+      periodKey = isoWeekKey(todayKey());
+      contextHash = await sha256(JSON.stringify({ promptVersion: PROMPT_VERSION, context: weeklyContext }));
+    } else {
+      planContext = sanitizePlanContext(body.context);
+    }
   } catch {
     return json({ error: "invalid_context" }, 400);
   }
 
-  const periodKey = isoWeekKey(todayKey());
-  const contextHash = await sha256(JSON.stringify({ promptVersion: PROMPT_VERSION, context }));
   const force = body.force === true;
 
   const { data: usage } = await supabase
@@ -408,7 +630,7 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
   const remainingBefore = Math.max(0, USER_DAILY_LIMIT - (Number(usage?.count) || 0));
 
-  if (!force) {
+  if (kind === "weekly_review" && !force && weeklyContext) {
     const { data: cachedRows } = await supabase
       .from("ai_insights")
       .select("headline, summary, actions, warning, model")
@@ -446,73 +668,131 @@ Deno.serve(async (request: Request) => {
     return json({ error: "quota_exceeded", remaining: 0 }, 429);
   }
 
-  let insight: CoachInsight | null = null;
-  let modelUsed = "";
+  if (kind === "weekly_review" && weeklyContext) {
+    let insight: CoachInsight | null = null;
+    let modelUsed = "";
 
-  try {
-    const content = await callGroq(context);
-    if (content) {
-      insight = parseModelJson(content);
-      if (insight) modelUsed = GROQ_MODEL;
-    }
-  } catch (error) {
-    console.warn("ai_coach groq_failed", error instanceof Error ? error.message : "unknown");
-  }
-
-  if (!insight) {
     try {
-      const content = await callCloudflare(context);
+      const content = await callGroq("weekly_review", weeklyContext);
       if (content) {
         insight = parseModelJson(content);
-        if (insight) modelUsed = CLOUDFLARE_MODEL;
+        if (insight) modelUsed = GROQ_MODEL;
       }
     } catch (error) {
-      console.warn("ai_coach cloudflare_failed", error instanceof Error ? error.message : "unknown");
+      console.warn("ai_coach groq_failed", error instanceof Error ? error.message : "unknown");
     }
-  }
 
-  if (!insight) {
+    if (!insight) {
+      try {
+        const content = await callCloudflare("weekly_review", weeklyContext);
+        if (content) {
+          insight = parseModelJson(content);
+          if (insight) modelUsed = CLOUDFLARE_MODEL;
+        }
+      } catch (error) {
+        console.warn("ai_coach cloudflare_failed", error instanceof Error ? error.message : "unknown");
+      }
+    }
+
+    if (!insight) {
+      console.log(JSON.stringify({
+        event: "ai_coach",
+        status: "provider_unavailable",
+        latency_ms: Date.now() - started,
+      }));
+      return json({ error: "provider_unavailable", remaining: Math.max(0, remainingBefore - 1) }, 502);
+    }
+
+    const expiry = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const { error: cacheError } = await admin.from("ai_insights").upsert({
+      user_id: user.id,
+      kind: "weekly_review",
+      period_key: periodKey,
+      context_hash: contextHash,
+      prompt_version: PROMPT_VERSION,
+      model: modelUsed,
+      source: "llm",
+      headline: insight.headline,
+      summary: insight.summary,
+      actions: insight.actions,
+      warning: insight.warning ?? null,
+      expires_at: expiry,
+    }, {
+      onConflict: "user_id,kind,period_key,context_hash,prompt_version",
+    });
+
+    if (cacheError) {
+      console.warn("ai_coach cache_write_failed", cacheError.message);
+    }
+
     console.log(JSON.stringify({
       event: "ai_coach",
-      status: "provider_unavailable",
+      status: "ok",
+      model: modelUsed,
       latency_ms: Date.now() - started,
+      actions: insight.actions.length,
     }));
-    return json({ error: "provider_unavailable", remaining: Math.max(0, remainingBefore - 1) }, 502);
+
+    return json({
+      insight: { ...insight, source: "llm", model: modelUsed },
+      cached: false,
+      remaining: Math.max(0, remainingBefore - 1),
+    });
   }
 
-  const expiry = new Date(Date.now() + 7 * 86_400_000).toISOString();
-  const { error: cacheError } = await admin.from("ai_insights").upsert({
-    user_id: user.id,
-    kind: "weekly_review",
-    period_key: periodKey,
-    context_hash: contextHash,
-    prompt_version: PROMPT_VERSION,
-    model: modelUsed,
-    source: "llm",
-    headline: insight.headline,
-    summary: insight.summary,
-    actions: insight.actions,
-    warning: insight.warning ?? null,
-    expires_at: expiry,
-  }, {
-    onConflict: "user_id,kind,period_key,context_hash,prompt_version",
-  });
+  if (kind === "workout_plan" && planContext) {
+    let plan: PlanPayload | null = null;
+    let modelUsed = "";
 
-  if (cacheError) {
-    console.warn("ai_coach cache_write_failed", cacheError.message);
+    try {
+      const content = await callGroq("workout_plan", planContext);
+      if (content) {
+        plan = parsePlanJson(content, planContext);
+        if (plan) modelUsed = GROQ_MODEL;
+      }
+    } catch (error) {
+      console.warn("ai_coach_plan groq_failed", error instanceof Error ? error.message : "unknown");
+    }
+
+    if (!plan) {
+      try {
+        const content = await callCloudflare("workout_plan", planContext);
+        if (content) {
+          plan = parsePlanJson(content, planContext);
+          if (plan) modelUsed = CLOUDFLARE_MODEL;
+        }
+      } catch (error) {
+        console.warn("ai_coach_plan cloudflare_failed", error instanceof Error ? error.message : "unknown");
+      }
+    }
+
+    if (!plan) {
+      console.log(JSON.stringify({
+        event: "ai_coach_plan",
+        status: "provider_unavailable",
+        prompt_version: PLAN_PROMPT_VERSION,
+        latency_ms: Date.now() - started,
+      }));
+      return json({ error: "provider_unavailable", remaining: Math.max(0, remainingBefore - 1) }, 502);
+    }
+
+    console.log(JSON.stringify({
+      event: "ai_coach_plan",
+      status: "ok",
+      model: modelUsed,
+      prompt_version: PLAN_PROMPT_VERSION,
+      latency_ms: Date.now() - started,
+      exercises: plan.exercises.length,
+      muscles: planContext.muscles.length,
+    }));
+
+    return json({
+      plan: { ...plan, source: "llm" },
+      cached: false,
+      remaining: Math.max(0, remainingBefore - 1),
+      model: modelUsed,
+    });
   }
 
-  console.log(JSON.stringify({
-    event: "ai_coach",
-    status: "ok",
-    model: modelUsed,
-    latency_ms: Date.now() - started,
-    actions: insight.actions.length,
-  }));
-
-  return json({
-    insight: { ...insight, source: "llm", model: modelUsed },
-    cached: false,
-    remaining: Math.max(0, remainingBefore - 1),
-  });
+  return json({ error: "unsupported_kind" }, 400);
 });

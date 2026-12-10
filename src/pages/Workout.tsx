@@ -18,8 +18,12 @@ import {
 } from 'lucide-react';
 import { useAuthStore, generateRandomItem } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
+import { PlanSuggestCard } from '../components/PlanSuggestCard';
 import { useTranslation, translateExerciseName, translateExerciseDesc, translateItemName } from '../lib/translations';
 import { pluralize } from '../lib/plural';
+import { EXERCISE_DB } from '../lib/exercises';
+import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
+import type { WorkoutPlanSuggestion } from '../lib/coach/planTypes';
 import {
   clearActiveWorkout,
   computeSessionStats,
@@ -34,43 +38,6 @@ import {
   type WorkoutPr,
   type WorkoutSetLog,
 } from '../lib/workoutStorage';
-
-const EXERCISE_DB = [
-  // Klatka piersiowa
-  { name: 'Wyciskanie sztangi leżąc', muscle: 'Chest', desc: 'Klasyczne ćwiczenie budujące siłę i masę klatki piersiowej.' },
-  { name: 'Pompki klasyczne', muscle: 'Chest', desc: 'Podstawowe ćwiczenie kalisteniczne angażujące klatkę piersiową i tricepsy.' },
-  { name: 'Rozpiętki z hantlami', muscle: 'Chest', desc: 'Izolowane ćwiczenie rozciągające włókna mięśniowe klatki piersiowej.' },
-  { name: 'Wyciskanie hantli na skosie dodatnim', muscle: 'Chest', desc: 'Kładzie nacisk na górną część mięśni piersiowych.' },
-
-  // Plecy
-  { name: 'Podciąganie na drążku', muscle: 'Back', desc: 'Królewskie ćwiczenie na szerokość pleców (najszerszy grzbietu).' },
-  { name: 'Wiosłowanie sztangą w opadzie', muscle: 'Back', desc: 'Doskonałe ćwiczenie budujące grubość i gęstość pleców.' },
-  { name: 'Ściąganie drążka wyciągu górnego', muscle: 'Back', desc: 'Świetna alternatywa dla podciągania, pozwalająca kontrolować ciężar.' },
-  { name: 'Martwy ciąg klasyczny', muscle: 'Back', desc: 'Złożone ćwiczenie angażujące cały tył ciała, prostowniki grzbietu oraz pośladki.' },
-
-  // Nogi
-  { name: 'Przysiad ze sztangą', muscle: 'Legs', desc: 'Fundament treningu nóg, buduje uda (czworogłowe) oraz pośladki.' },
-  { name: 'Martwy ciąg rumuński', muscle: 'Legs', desc: 'Skupia się na tylnej taśmie ud (dwugłowe) oraz pośladkach.' },
-  { name: 'Wypychanie ciężaru na suwnicy', muscle: 'Legs', desc: 'Bezpieczne wyciskanie nogami pozwalające przetrenować uda bez obciążania kręgosłupa.' },
-  { name: 'Wspięcia na palce stojąc', muscle: 'Legs', desc: 'Ćwiczenie izolowane na rozwój mięśni łydek.' },
-
-  // Ramiona
-  { name: 'Uginanie przedramion z hantlami', muscle: 'Arms', desc: 'Podstawowe ćwiczenie na rozwój bicepsów z supinacją nadgarstka.' },
-  { name: 'Prostowanie ramion na wyciągu (triceps)', muscle: 'Arms', desc: 'Izolowane ćwiczenie angażujące głowę boczną i przyśrodkową tricepsa.' },
-  { name: 'Uginanie młotkowe z hantlami', muscle: 'Arms', desc: 'Angażuje biceps oraz mięsień ramienno-promieniowy przedramienia.' },
-  { name: 'Wyciskanie francuskie', muscle: 'Arms', desc: 'Jedno z najlepszych ćwiczeń na masę tricepsów (tzw. skull crusher).' },
-
-  // Barki
-  { name: 'Wyciskanie żołnierskie', muscle: 'Shoulders', desc: 'Złożone ćwiczenie budujące potężne, silne obręcze barkowe.' },
-  { name: 'Wznosy hantli bokiem', muscle: 'Shoulders', desc: 'Izoluje boczny akton barku, dając efekt szerokich ramion.' },
-  { name: 'Wznosy hantli w opadzie tułowia', muscle: 'Shoulders', desc: 'Angażuje tylny akton barku, poprawiając postawę.' },
-  { name: 'Face Pulls', muscle: 'Shoulders', desc: 'Doskonałe ćwiczenie na zdrowie barków i wzmocnienie tyłu barku na wyciągu.' },
-
-  // Brzuch
-  { name: 'Skłony tułowia (brzuszki)', muscle: 'Core', desc: 'Podstawowe ćwiczenie wzmacniające mięsień prosty brzucha.' },
-  { name: 'Plank (Deska)', muscle: 'Core', desc: 'Izometryczne ćwiczenie stabilizujące głębokie mięśnie brzucha i korpusu.' },
-  { name: 'Wznosy nóg w zwisie', muscle: 'Core', desc: 'Wymagające ćwiczenie silnie angażujące dolne partie brzucha.' },
-];
 
 const WORKOUT_PLANS = [
   { id: 'fbw', level: 'Początkujący', days: 3 },
@@ -188,6 +155,7 @@ export const Workout = () => {
   const deleteWorkoutAction = useAuthStore(state => state.deleteWorkout);
   const lootItem = useAuthStore(state => state.lootItem);
   const onboarding = useAuthStore(state => state.onboarding);
+  const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
 
   const [active, setActive] = useState<ActiveWorkout | null>(() => (
     user ? readActiveWorkout(user.id) : null
@@ -277,6 +245,18 @@ export const Workout = () => {
     }, { sessions: 0, volume: 0 });
   }, [history]);
 
+  const coachContext = useMemo(() => (
+    user
+      ? buildCoachContext({
+          user,
+          workoutLogs: history,
+          onboarding,
+          bodyWeightLog,
+          locale: coachLocaleFromLanguage(lang),
+        })
+      : null
+  ), [user, history, onboarding, bodyWeightLog, lang]);
+
   const buildExercise = (name: string, muscle: string, targetReps: number, setCount: number): WorkoutExerciseLog => {
     const last = getLastExerciseRecord(history, name);
     const suggestion = getProgressionSuggestion(last, muscle, targetReps);
@@ -305,6 +285,24 @@ export const Workout = () => {
       planId,
       startedAt: new Date().toISOString(),
       exercises: template.map(exercise => buildExercise(exercise.name, exercise.muscle, exercise.reps, exercise.sets)),
+      notes: '',
+    };
+    setActive(next);
+    setNow(Date.now());
+    setRestEndsAt(null);
+    setShowPicker(false);
+    writeActiveWorkout(user.id, next);
+  };
+
+  const startCustomPlan = (plan: WorkoutPlanSuggestion) => {
+    if (!user) return;
+    const next: ActiveWorkout = {
+      id: crypto.randomUUID(),
+      name: plan.title,
+      startedAt: new Date().toISOString(),
+      exercises: plan.exercises.map(exercise => (
+        buildExercise(exercise.name, exercise.muscle, exercise.reps, exercise.sets)
+      )),
       notes: '',
     };
     setActive(next);
@@ -720,6 +718,14 @@ export const Workout = () => {
 
         {!active && (
           <>
+            {user && (
+              <PlanSuggestCard
+                user={user}
+                coachContext={coachContext}
+                onStart={startCustomPlan}
+              />
+            )}
+
             {onboarding && (
               <section className="card" style={{ padding: 16, marginBottom: 18, border: '1px solid var(--accent-border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

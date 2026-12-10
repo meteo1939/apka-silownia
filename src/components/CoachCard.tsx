@@ -4,10 +4,9 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useTranslation } from '../lib/translations';
 import { buildWeeklyReview } from '../lib/coach/weeklyReview';
 import { requestCoachInsight } from '../lib/ai/aiClient';
+import { AI_DAILY_LIMIT } from '../lib/ai/limits';
 import type { CoachContext, CoachInsight } from '../lib/coach/types';
 import { useToast } from './toastContext';
-
-const AI_DAILY_LIMIT = 3;
 
 interface CoachCardProps {
   context: CoachContext;
