@@ -13922,3 +13922,460 @@ body {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ——— Weekly plan: calendar cards and plan picker ——— */
+.week-plan {
+  padding: 20px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(80% 140% at 100% 0%, rgba(154, 163, 173, 0.07), transparent 60%),
+    var(--surface);
+}
+
+.week-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.week-plan-head h3 {
+  margin: 2px 0 0;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.week-plan-today {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.week-plan-desc {
+  margin: 0 0 11px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.week-plan-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.week-plan-summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.week-plan-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.week-plan-clear:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.week-plan-clear:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.week-plan-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.week-day-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  min-height: 128px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms, transform 160ms;
+}
+
+.week-day-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.week-day-card.is-training {
+  border-top: 2px solid var(--day-accent, var(--accent));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--day-accent, var(--accent)) 8%, transparent), transparent 62%),
+    var(--surface-2);
+}
+
+.week-day-card.is-today {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border), 0 12px 24px -18px rgba(0, 0, 0, 0.9);
+}
+
+.week-day-card.is-today::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.week-day-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.week-day-label em {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.week-day-card.is-today .week-day-label {
+  color: var(--accent);
+}
+
+.week-day-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.week-day-card.is-training .week-day-icon {
+  background: color-mix(in srgb, var(--day-accent, var(--accent)) 14%, var(--surface));
+  color: var(--day-accent, var(--accent));
+}
+
+.week-day-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.week-day-meta {
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.25;
+}
+
+.week-day-edit {
+  margin-top: auto;
+  color: var(--accent);
+  font-size: 8.5px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+
+.week-day-card:hover .week-day-edit,
+.week-day-card.is-today .week-day-edit {
+  opacity: 1;
+}
+
+.week-plan-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--border);
+}
+
+.week-plan-today-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.week-plan-today-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.week-plan-today-card > div {
+  min-width: 0;
+}
+
+.week-plan-today-card strong {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+}
+
+.week-plan-today-card small {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 500px;
+  margin-top: 1px;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.week-plan-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.week-plan-footer-actions .btn {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 10px;
+}
+
+/* Plan picker modal */
+.week-plan-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.week-plan-picker-head h3 {
+  margin: 2px 0 0;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+
+.week-plan-picker-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.plan-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms, transform 160ms;
+}
+
+.plan-option > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.plan-option:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.plan-option.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.plan-option.is-rest {
+  margin-bottom: 8px;
+}
+
+.plan-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.plan-option.is-selected .plan-option-icon,
+.plan-option[style*='--plan-accent'] .plan-option-icon {
+  color: var(--plan-accent, var(--accent));
+}
+
+.plan-option-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-option-copy strong {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.plan-option-copy small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.plan-option-copy em {
+  color: var(--text-2);
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.plan-option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.week-plan-picker-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+@media (max-width: 900px) {
+  .week-plan-days {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+  }
+
+  .week-day-card {
+    flex: 0 0 124px;
+    min-height: 122px;
+    scroll-snap-align: start;
+  }
+
+  .week-plan-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .week-plan-footer-actions {
+    width: 100%;
+  }
+
+  .week-plan-footer-actions .btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .week-plan {
+    padding: 16px;
+  }
+
+  .week-plan-head {
+    flex-direction: column;
+  }
+
+  .week-plan-summary {
+    gap: 4px;
+  }
+
+  .week-plan-clear {
+    margin-left: 0;
+  }
+
+  .plan-option-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .week-plan-footer-actions {
+    flex-direction: column;
+  }
+
+  .week-plan-footer-actions .btn {
+    width: 100%;
+  }
+}
