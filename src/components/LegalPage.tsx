@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Dumbbell, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTranslation } from '../lib/translations';
-import { LEGAL_CONTROLLER, LEGAL_EMAIL, LEGAL_UPDATED, LEGAL_VERSION } from '../lib/legal';
+import { LEGAL_CONTROLLER, LEGAL_EMAIL, LEGAL_UPDATED, LEGAL_VERSION, openCookieSettings } from '../lib/legal';
 import { LegalLinks } from './LegalLinks';
 
 type LegalKind = 'privacy' | 'cookies' | 'terms';
@@ -165,6 +165,9 @@ const CookiesContent = () => (
       Możesz w każdej chwili usunąć dane witryny w ustawieniach przeglądarki. Spowoduje to wylogowanie
       i utratę lokalnego bufora treningów; dane w chmurze pozostaną dostępne po ponownym logowaniu.
     </p>
+    <button type="button" className="btn btn-secondary" onClick={openCookieSettings}>
+      Zmień wybór cookies
+    </button>
 
     <h2>4. Cookies podmiotów trzecich</h2>
     <p>

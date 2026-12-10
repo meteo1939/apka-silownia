@@ -19,6 +19,7 @@ import {
 import { useAuthStore, generateRandomItem } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
 import { PlanSuggestCard } from '../components/PlanSuggestCard';
+import { WeeklyPlanCard } from '../components/WeeklyPlanCard';
 import { useTranslation, translateExerciseName, translateExerciseDesc, translateItemName } from '../lib/translations';
 import { pluralize } from '../lib/plural';
 import { EXERCISE_DB } from '../lib/exercises';
@@ -28,6 +29,8 @@ import { getEquipmentBonus, rollWorkoutLoot } from '../lib/gamification/equipmen
 import { getSeasonState } from '../lib/gamification/season';
 import { SUGGESTED_PLAN_ID, getWeekQuestStatus } from '../lib/gamification/quests';
 import { getAchievement } from '../lib/gamification/achievements';
+import { emptyWeeklyPlan, loadWeeklyPlan, saveWeeklyPlan, type WeeklyPlan } from '../lib/weeklyPlan';
+import { notifyRestFinished } from '../lib/reminders';
 import {
   clearActiveWorkout,
   computeSessionStats,
@@ -172,6 +175,9 @@ export const Workout = () => {
   const [active, setActive] = useState<ActiveWorkout | null>(() => (
     user ? readActiveWorkout(user.id) : null
   ));
+  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlan>(() => (
+    user ? loadWeeklyPlan(user.id) : emptyWeeklyPlan()
+  ));
   const [now, setNow] = useState(() => Date.now());
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restLength, setRestLength] = useState(90);
@@ -239,8 +245,11 @@ export const Workout = () => {
   const restProgress = restEndsAt ? Math.min(100, Math.max(0, (restLeft / Math.max(restLength, 1)) * 100)) : 0;
 
   useEffect(() => {
-    if (restEndsAt && restLeft <= 0) setRestEndsAt(null);
-  }, [restEndsAt, restLeft]);
+    if (restEndsAt && restLeft <= 0) {
+      notifyRestFinished(user?.id);
+      setRestEndsAt(null);
+    }
+  }, [restEndsAt, restLeft, user?.id]);
 
   const stats = useMemo(() => (
     active ? computeSessionStats(active.exercises, history) : null
@@ -304,6 +313,11 @@ export const Workout = () => {
     setRestEndsAt(null);
     setShowPicker(false);
     writeActiveWorkout(user.id, next);
+  };
+
+  const changeWeeklyPlan = (next: WeeklyPlan) => {
+    setWeeklyPlan(next);
+    if (user) saveWeeklyPlan(user.id, next);
   };
 
   const startCustomPlan = (plan: WorkoutPlanSuggestion) => {
@@ -785,6 +799,12 @@ export const Workout = () => {
                 onStart={startCustomPlan}
               />
             )}
+
+            <WeeklyPlanCard
+              plan={weeklyPlan}
+              onChange={changeWeeklyPlan}
+              onStart={startFromPlan}
+            />
 
             {onboarding && (
               <section className="card" style={{ padding: 16, marginBottom: 18, border: '1px solid var(--accent-border)' }}>

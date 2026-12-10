@@ -10129,3 +10129,507 @@ input:-webkit-autofill:focus {
 .nutrition-hud .nutrition-remaining .eyebrow {
   color: var(--muted) !important;
 }
+
+.pwa-update {
+  position: fixed;
+  top: calc(var(--nav-height) + 12px);
+  right: 16px;
+  z-index: 96;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: rgba(22, 25, 29, 0.97);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.pwa-update-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.pwa-update-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.pwa-update-copy strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
+.pwa-update-copy p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.pwa-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.pwa-update-actions .btn {
+  padding: 6px 9px;
+  font-size: 10.5px;
+}
+
+@media (max-width: 640px) {
+  .pwa-update {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+.layout-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 4px;
+}
+
+.layout-presets-label {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.layout-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.layout-preset:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* ——— Weekly plan ——— */
+.week-plan {
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+.week-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.week-plan-head h3 {
+  margin: 2px 0 0;
+  font-size: 17px;
+}
+
+.week-plan-today {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.week-plan-desc {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.week-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.week-plan-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.week-plan-day.is-today {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.week-plan-day > span {
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.week-plan-day.is-today > span {
+  color: var(--accent);
+}
+
+.week-plan-day select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.week-plan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.week-plan-actions .btn {
+  padding: 8px 13px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 760px) {
+  .week-plan {
+    padding: 16px;
+  }
+
+  .week-plan-grid {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .week-plan-day {
+    flex: 0 0 92px;
+  }
+}
+
+.diet-portion {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-muted);
+}
+
+.diet-portion input {
+  width: 54px;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 10.5px;
+  text-align: right;
+}
+
+.diet-meal-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.diet-meal-actions .diet-add {
+  flex: 1;
+}
+
+.diet-save {
+  padding: 8px 9px !important;
+  font-size: 10px !important;
+  white-space: nowrap;
+}
+
+.diet-recipes {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.diet-recipes-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.diet-recipes-head strong {
+  font-size: 14px;
+}
+
+.diet-recipe-list {
+  display: grid;
+  gap: 6px;
+}
+
+.diet-recipe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.diet-recipe-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.diet-recipe-row strong {
+  font-size: 11.5px;
+}
+
+.diet-recipe-row span {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.diet-recipe-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.diet-recipe-actions .btn {
+  padding: 5px 9px;
+  font-size: 10px;
+}
+
+.diet-week {
+  padding: 20px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.diet-week-tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+
+.diet-week-tab {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.diet-week-tab.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .diet-week {
+    padding: 16px;
+  }
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-check input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.settings-reminder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.settings-reminder-row input {
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.settings-note {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* ——— Real duels ——— */
+.duel-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.duel-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.duel-row.is-accepted {
+  border-color: var(--accent-border);
+}
+
+.duel-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.duel-row-head strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.duel-row-head strong span {
+  color: var(--text-muted);
+  font-weight: 500;
+  margin: 0 4px;
+}
+
+.duel-status {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.duel-status.is-accepted {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.duel-status.is-completed {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.duel-progress {
+  margin-bottom: 8px;
+}
+
+.duel-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.duel-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.duel-actions .btn {
+  padding: 6px 10px;
+  font-size: 10.5px;
+}
+
+.duel-winner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.duel-hint {
+  margin: 6px 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.auth-success-spam {
+  margin-top: -16px;
+}

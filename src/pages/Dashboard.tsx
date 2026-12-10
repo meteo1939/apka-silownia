@@ -25,6 +25,15 @@ import {
 import { LogOut, Flame, Award, Edit2, Check, Shield, Sword, Crown, Zap, Ghost, Star, Skull, Package, Crosshair, Coins, ShoppingBag, X, AlertTriangle, Gift, ChevronRight, Settings, TrendingUp, Target, CalendarDays, Dumbbell, Apple, Swords, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw, Sparkles } from 'lucide-react';
 import { useTranslation, translateItemName } from '../lib/translations';
 import { LegalLinks } from '../components/LegalLinks';
+import { openCookieSettings } from '../lib/legal';
+import {
+  notificationPermission,
+  notificationSupported,
+  readReminders,
+  requestNotificationPermission,
+  saveReminders,
+  type ReminderSettings,
+} from '../lib/reminders';
 import {
   ACHIEVEMENTS,
   achievementRarityColor,
@@ -55,6 +64,28 @@ const AVATAR_COLORS = [
 ];
 
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365];
+
+const LAYOUT_PRESETS: { id: string; labelKey: string; icon: typeof Dumbbell; hidden: DashboardSectionId[] }[] = [
+  { id: 'all', labelKey: 'dashboard.presetAll', icon: SlidersHorizontal, hidden: [] },
+  {
+    id: 'training',
+    labelKey: 'dashboard.presetTraining',
+    icon: Dumbbell,
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'muscles'],
+  },
+  {
+    id: 'diet',
+    labelKey: 'dashboard.presetDiet',
+    icon: Apple,
+    hidden: ['quests', 'season', 'challenge', 'equipment', 'muscles'],
+  },
+  {
+    id: 'minimal',
+    labelKey: 'dashboard.presetMinimal',
+    icon: Target,
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'equipment', 'muscles'],
+  },
+];
 
 const HERO_SHORTCUTS = [
   { path: '/calories', key: 'dashboard.quickMeal', icon: Apple },
@@ -123,6 +154,8 @@ export const Dashboard = () => {
   const [editHeight, setEditHeight] = useState(user?.height?.toString() || '175');
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [reminders, setReminders] = useState<ReminderSettings>(() => readReminders(user?.id));
+  const [notifyPermission, setNotifyPermission] = useState(() => notificationPermission());
 
   // Confirm unequip modal
   const [unequipConfirm, setUnequipConfirm] = useState<'weapon' | 'armor' | 'accessory' | null>(null);
@@ -214,6 +247,24 @@ export const Dashboard = () => {
       return;
     }
     void saveDashboardLayout(toggleSection(layout, id));
+  };
+
+  const updateReminders = (patch: Partial<ReminderSettings>) => {
+    if (!user) return;
+    const next = { ...reminders, ...patch };
+    setReminders(next);
+    saveReminders(user.id, next);
+  };
+
+  const enableNotifications = async () => {
+    const granted = await requestNotificationPermission();
+    setNotifyPermission(notificationPermission());
+    if (granted) {
+      updateReminders({ enabled: true });
+      toast({ text: t('dashboard.remindersOn'), tone: 'success' });
+    } else {
+      toast({ text: t('dashboard.remindersDenied'), tone: 'error' });
+    }
   };
 
   const nextLevelExp = user.level >= 1000 ? 1 : EXP_TO_NEXT_LEVEL(user.level);
@@ -823,6 +874,54 @@ export const Dashboard = () => {
             <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
               <span className="label" style={{ marginBottom: '8px' }}>{t('legal.documents')}</span>
               <LegalLinks compact />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ marginTop: '10px', padding: '6px 0', fontSize: '11px' }}
+                onClick={() => { setShowSettings(false); openCookieSettings(); }}
+              >
+                {t('legal.manageCookies')}
+              </button>
+            </div>
+
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <span className="label" style={{ marginBottom: '8px' }}>{t('dashboard.remindersTitle')}</span>
+              <label className="settings-check">
+                <input
+                  type="checkbox"
+                  checked={reminders.enabled}
+                  onChange={event => {
+                    if (event.target.checked && notifyPermission !== 'granted') {
+                      void enableNotifications();
+                    } else {
+                      updateReminders({ enabled: event.target.checked });
+                    }
+                  }}
+                />
+                <span>{t('dashboard.remindersEnable')}</span>
+              </label>
+              <div className="settings-reminder-row">
+                <label htmlFor="reminder-time">{t('dashboard.reminderTime')}</label>
+                <input
+                  id="reminder-time"
+                  type="time"
+                  value={reminders.time}
+                  onChange={event => updateReminders({ time: event.target.value })}
+                />
+              </div>
+              <label className="settings-check">
+                <input
+                  type="checkbox"
+                  checked={reminders.rest}
+                  onChange={event => updateReminders({ rest: event.target.checked })}
+                />
+                <span>{t('dashboard.reminderRest')}</span>
+              </label>
+              <p className="settings-note">
+                {notificationSupported()
+                  ? t('dashboard.remindersNote')
+                  : t('dashboard.remindersUnsupported')}
+              </p>
             </div>
 
             <div style={{ marginTop: '24px', paddingTop: '18px', borderTop: '1px solid var(--border)' }}>
@@ -1031,6 +1130,23 @@ export const Dashboard = () => {
           <button type="button" className="layout-editor-close" onClick={() => setShowCustomize(false)} aria-label={t('common.close')}>
             <X size={18} />
           </button>
+        </div>
+
+        <div className="layout-presets" role="group" aria-label={t('dashboard.presets')}>
+          <span className="layout-presets-label">{t('dashboard.presets')}</span>
+          {LAYOUT_PRESETS.map(preset => {
+            const Icon = preset.icon;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className="layout-preset"
+                onClick={() => void saveDashboardLayout({ ...layout, hidden: preset.hidden })}
+              >
+                <Icon size={14} /> {t(preset.labelKey)}
+              </button>
+            );
+          })}
         </div>
 
         <ul className="layout-list">

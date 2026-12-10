@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
 import { MealSuggestCard } from '../components/MealSuggestCard';
+import { MealWeekCard } from '../components/MealWeekCard';
 import { useTranslation } from '../lib/translations';
 import { goalLabelKey } from '../lib/onboarding';
 import { mealMacros } from '../lib/nutrition';
@@ -203,6 +204,7 @@ export const Calories = () => {
       </section>
 
       <MealSuggestCard />
+      <MealWeekCard />
 
       {/* Quick Add Presets */}
       <section className="card" style={{ padding: '20px', marginBottom: '24px' }}>

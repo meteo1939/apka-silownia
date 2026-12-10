@@ -48,6 +48,20 @@ import {
   CHALLENGE_XP_REWARD,
   getChallengeProgress,
 } from '../lib/gamification/challenges';
+import {
+  enqueueMealAdd,
+  enqueueMealRemove,
+  getPendingMealOps,
+  removeQueuedAdd,
+  removeQueuedOp,
+} from '../lib/mealQueue';
+import {
+  claimDuel as claimDuelRpc,
+  fetchDuels,
+  respondDuel as respondDuelRpc,
+  sendDuel as sendDuelRpc,
+  type Duel,
+} from '../lib/duels';
 
 export interface MuscleStat {
   level: number;
@@ -183,6 +197,8 @@ interface AuthState {
   bodyWeightLog: BodyWeightEntry[];
   dashboardLayout: DashboardLayout;
   gamification: GamificationState;
+  duels: Duel[];
+  duelsLoading: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   register: (email: string, pass: string, username: string, height: number, weight: number) => Promise<{ success: boolean; error?: string }>;
   requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>;
@@ -203,6 +219,7 @@ interface AuthState {
   awardAchievement: (achievementId: string) => Promise<void>;
   logMeal: (name: string, calories: number, macros?: Macros) => Promise<void>;
   removeMeal: (id: string, calories: number) => Promise<void>;
+  syncPendingMeals: () => Promise<void>;
   addFriend: (username: string) => void;
   removeFriend: (username: string) => void;
   lootItem: (item: Item) => Promise<void>;
@@ -222,6 +239,10 @@ interface AuthState {
   claimChallenge: () => Promise<{ coins: number; xp: number } | null>;
   setPlayerTitle: (achievementId: string | null) => Promise<void>;
   syncAchievements: () => Promise<string[]>;
+  loadDuels: () => Promise<void>;
+  sendDuel: (friend: string, target: number) => Promise<{ ok: boolean; error?: string }>;
+  respondDuel: (duelId: string, accept: boolean) => Promise<{ ok: boolean; error?: string }>;
+  claimDuel: (duelId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const INITIAL_MUSCLES = ['Chest', 'Back', 'Legs', 'Arms', 'Core', 'Shoulders'];
@@ -387,6 +408,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   bodyWeightLog: [],
   dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
   gamification: createDefaultGamification(),
+  duels: [],
+  duelsLoading: false,
 
   initSession: async () => {
     try {
@@ -468,14 +491,38 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       };
 
       const achievements = Array.from(new Set(achievementRows.map(a => a.achievement_id)));
-      const meals = mealRows;
+      const pendingMealOps = getPendingMealOps(userId);
+      const pendingRemovals = new Set(
+        pendingMealOps
+          .filter((op): op is Extract<typeof op, { type: 'remove' }> => op.type === 'remove')
+          .map(op => op.remoteId)
+      );
+      const localMeals: MealRow[] = pendingMealOps
+        .filter((op): op is Extract<typeof op, { type: 'add' }> => op.type === 'add' && op.date === today)
+        .map(op => ({
+          id: op.localId,
+          user_id: userId,
+          name: op.name,
+          calories: op.calories,
+          protein: op.macros.protein,
+          carbs: op.macros.carbs,
+          fat: op.macros.fat,
+          logged_date: op.date,
+        }))
+        .filter(meal => !mealRows.some(row => (
+          row.name === meal.name && Number(row.calories) === Number(meal.calories)
+        )));
+      const meals = [
+        ...mealRows.filter(meal => !pendingRemovals.has(meal.id)),
+        ...localMeals,
+      ];
 
       // `consumed_calories` is a cache of today's meals. Recompute it on load so
       // the daily counter resets after midnight even if the profile row still
       // holds yesterday's total. If the meals query failed, keep the stored value.
-      const todayCalories = mealsRes.error
+      const todayCalories = mealsRes.error && localMeals.length === 0
         ? (profileRow.consumed_calories || 0)
-        : mealRows.reduce((sum, meal) => sum + (Number(meal.calories) || 0), 0);
+        : meals.reduce((sum, meal) => sum + (Number(meal.calories) || 0), 0);
 
       if (!mealsRes.error && todayCalories !== profileRow.consumed_calories) {
         void supabase
@@ -507,6 +554,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         gamification: normalizeGamification(meta.gamification),
       });
       void get().loadWorkoutHistory(userId);
+      void get().syncPendingMeals();
+      void get().loadDuels();
     } catch {
       set({ isLoading: false });
     }
@@ -767,6 +816,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       bodyWeightLog: [],
       dashboardLayout: normalizeDashboardLayout(DEFAULT_DASHBOARD_LAYOUT),
       gamification: createDefaultGamification(),
+      duels: [],
+      duelsLoading: false,
     });
   },
 
@@ -952,6 +1003,37 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
     const parsedMacros = macros ?? parseMacros(name);
     const today = new Date().toISOString().split('T')[0];
+
+    const addLocalMeal = () => {
+      const localId = `local_${crypto.randomUUID()}`;
+      enqueueMealAdd(user.id, {
+        localId,
+        name,
+        calories,
+        macros: parsedMacros,
+        date: today,
+      });
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          consumedCalories: (state.user.consumedCalories || 0) + calories,
+          meals: [...(state.user.meals || []), {
+            id: localId,
+            name,
+            calories,
+            protein: parsedMacros.protein,
+            carbs: parsedMacros.carbs,
+            fat: parsedMacros.fat,
+          }],
+        } : null,
+      }));
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addLocalMeal();
+      return;
+    }
+
     const baseRow = {
       user_id: user.id,
       name,
@@ -975,43 +1057,54 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       error = retry.error;
     }
 
-    if (error) {
-      console.error('Nie udało się zapisać posiłku:', error);
+    if (error || !data) {
+      console.warn('Posiłek zapisany lokalnie — synchronizacja później:', error);
+      addLocalMeal();
       return;
     }
 
-    if (data) {
-      const newMeal = {
-        id: data.id,
-        name,
-        calories,
-        protein: parsedMacros.protein,
-        carbs: parsedMacros.carbs,
-        fat: parsedMacros.fat,
-      };
-      await supabase.from('profiles').update({
-        consumed_calories: (user.consumedCalories || 0) + calories,
-        updated_at: new Date().toISOString()
-      }).eq('id', user.id);
+    const newMeal = {
+      id: data.id,
+      name,
+      calories,
+      protein: parsedMacros.protein,
+      carbs: parsedMacros.carbs,
+      fat: parsedMacros.fat,
+    };
+    await supabase.from('profiles').update({
+      consumed_calories: (user.consumedCalories || 0) + calories,
+      updated_at: new Date().toISOString()
+    }).eq('id', user.id);
 
-      set(state => ({
-        user: state.user ? {
-          ...state.user,
-          consumedCalories: (state.user.consumedCalories || 0) + calories,
-          meals: [...(state.user.meals || []), newMeal]
-        } : null
-      }));
-    }
+    set(state => ({
+      user: state.user ? {
+        ...state.user,
+        consumedCalories: (state.user.consumedCalories || 0) + calories,
+        meals: [...(state.user.meals || []), newMeal]
+      } : null
+    }));
   }),
 
   removeMeal: (id, calories) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
-    const { error: deleteError } = await supabase.from('meals').delete().eq('id', id);
-    if (deleteError) {
-      console.error('Nie udało się usunąć posiłku:', deleteError);
+    const today = new Date().toISOString().split('T')[0];
+    const isLocal = id.startsWith('local_');
+    const online = typeof navigator === 'undefined' || navigator.onLine;
+
+    if (isLocal) {
+      removeQueuedAdd(user.id, id);
+    } else if (!online) {
+      enqueueMealRemove(user.id, id, today);
+    } else {
+      const { error: deleteError } = await supabase.from('meals').delete().eq('id', id);
+      if (deleteError) {
+        console.warn('Nie udało się usunąć posiłku online — ponowna próba później:', deleteError);
+        enqueueMealRemove(user.id, id, today);
+      }
     }
+
     const remainingMeals = (user.meals || []).filter(meal => meal.id !== id);
     const newCalories = remainingMeals.length > 0 || (user.meals || []).length > 0
       ? remainingMeals.reduce((sum, meal) => sum + (meal.calories || 0), 0)
@@ -1020,7 +1113,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       consumed_calories: newCalories,
       updated_at: new Date().toISOString()
     }).eq('id', user.id);
-    if (profileError) {
+    if (profileError && online) {
       console.error('Nie udało się zaktualizować kalorii:', profileError);
     }
 
@@ -1031,6 +1124,55 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         meals: remainingMeals
       } : null
     }));
+  }),
+
+  syncPendingMeals: () => enqueueEconomy(async () => {
+    const { user } = get();
+    if (!user) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const ops = getPendingMealOps(user.id);
+    if (ops.length === 0) return;
+
+    for (const op of ops) {
+      if (op.type === 'add') {
+        const row = {
+          user_id: user.id,
+          name: op.name,
+          calories: op.calories,
+          logged_date: op.date,
+          protein: op.macros.protein,
+          carbs: op.macros.carbs,
+          fat: op.macros.fat,
+        };
+        let { data, error } = await supabase.from('meals').insert(row).select().single();
+        if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+          const retry = await supabase.from('meals').insert({
+            user_id: user.id,
+            name: op.name,
+            calories: op.calories,
+            logged_date: op.date,
+          }).select().single();
+          data = retry.data;
+          error = retry.error;
+        }
+        if (!error && data) {
+          set(state => ({
+            user: state.user ? {
+              ...state.user,
+              meals: (state.user.meals || []).map(meal => (
+                meal.id === op.localId ? { ...meal, id: data.id } : meal
+              )),
+            } : null,
+          }));
+          removeQueuedOp(user.id, op);
+        }
+        continue;
+      }
+
+      const { error } = await supabase.from('meals').delete().eq('id', op.remoteId);
+      if (!error) removeQueuedOp(user.id, op);
+    }
   }),
 
   addFriend: (username) => {
@@ -1376,5 +1518,37 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       await get().awardAchievement(id);
     }
     return earned;
+  },
+
+  loadDuels: async () => {
+    if (!get().user) return;
+    set({ duelsLoading: true });
+    try {
+      const duels = await fetchDuels();
+      set({ duels, duelsLoading: false });
+    } catch {
+      set({ duels: [], duelsLoading: false });
+    }
+  },
+
+  sendDuel: async (friend, target) => {
+    const result = await sendDuelRpc(friend, target);
+    if (result.error) return { ok: false, error: result.error };
+    await get().loadDuels();
+    return { ok: true };
+  },
+
+  respondDuel: async (duelId, accept) => {
+    const result = await respondDuelRpc(duelId, accept);
+    if (result.error) return { ok: false, error: result.error };
+    await get().loadDuels();
+    return { ok: true };
+  },
+
+  claimDuel: async (duelId) => {
+    const result = await claimDuelRpc(duelId);
+    if (result.error) return { ok: false, error: result.error };
+    await get().loadDuels();
+    return { ok: true };
   }
 }));

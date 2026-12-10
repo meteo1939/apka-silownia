@@ -5,6 +5,8 @@ import { useTranslation } from './lib/translations';
 import { ToastProvider } from './components/ToastProvider';
 import { OfflineBanner } from './components/OfflineBanner';
 import { CookieBanner } from './components/CookieBanner';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
+import { ReminderWatcher } from './components/ReminderWatcher';
 import './App.css';
 
 const Login = lazy(() => import('./pages/Login').then(module => ({ default: module.Login })));
@@ -66,10 +68,17 @@ const AnimatedRoutes = ({ isAuthenticated }: { isAuthenticated: boolean }) => {
 function App() {
   const { t, lang } = useTranslation();
   const { isAuthenticated, isLoading, initSession } = useAuthStore();
+  const syncPendingMeals = useAuthStore(state => state.syncPendingMeals);
 
   useEffect(() => {
     initSession();
   }, [initSession]);
+
+  useEffect(() => {
+    const handleOnline = () => { void syncPendingMeals(); };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncPendingMeals]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -88,6 +97,8 @@ function App() {
           <AnimatedRoutes isAuthenticated={isAuthenticated} />
         </Suspense>
         <CookieBanner />
+        <PwaUpdatePrompt />
+        <ReminderWatcher />
       </ToastProvider>
     </BrowserRouter>
   );

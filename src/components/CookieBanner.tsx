@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Cookie, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../lib/translations';
-import { readCookieConsent, saveCookieConsent } from '../lib/legal';
+import { COOKIE_SETTINGS_EVENT, readCookieConsent, saveCookieConsent } from '../lib/legal';
 
 export const CookieBanner = () => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(() => !readCookieConsent());
+
+  useEffect(() => {
+    const openSettings = () => setOpen(true);
+    window.addEventListener(COOKIE_SETTINGS_EVENT, openSettings);
+    return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, openSettings);
+  }, []);
 
   if (!open) return null;
 

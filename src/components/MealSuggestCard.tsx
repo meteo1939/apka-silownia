@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Utensils,
   Wand2,
 } from 'lucide-react';
@@ -25,6 +26,59 @@ import type {
   MealRequestContext,
   MealSuggestion,
 } from '../lib/diet/types';
+
+const RECIPE_KEY = (userId: string) => `fitquest_recipes_${userId}`;
+
+const readRecipes = (userId: string | undefined): MealSuggestion[] => {
+  if (!userId) return [];
+  try {
+    const raw = localStorage.getItem(RECIPE_KEY(userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeRecipes = (userId: string, recipes: MealSuggestion[]): void => {
+  try {
+    localStorage.setItem(RECIPE_KEY(userId), JSON.stringify(recipes));
+  } catch {
+    // Recipes stay in memory for this session.
+  }
+};
+
+const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+const withGrams = (meal: MealSuggestion, foodId: string, grams: number): MealSuggestion => {
+  const safeGrams = Math.min(500, Math.max(5, Math.round(grams)));
+  const items = meal.items.map(item => {
+    if (item.foodId !== foodId || item.grams <= 0) return item;
+    const factor = safeGrams / item.grams;
+    return {
+      ...item,
+      grams: safeGrams,
+      calories: round1(item.calories * factor),
+      protein: round1(item.protein * factor),
+      carbs: round1(item.carbs * factor),
+      fat: round1(item.fat * factor),
+    };
+  });
+  const totals = items.reduce((acc, item) => ({
+    calories: acc.calories + item.calories,
+    protein: acc.protein + item.protein,
+    carbs: acc.carbs + item.carbs,
+    fat: acc.fat + item.fat,
+  }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  return {
+    ...meal,
+    items,
+    calories: Math.round(totals.calories),
+    protein: round1(totals.protein),
+    carbs: round1(totals.carbs),
+    fat: round1(totals.fat),
+  };
+};
 
 const PREFERENCES: DietPreference[] = ['balanced', 'high_protein', 'vegetarian', 'vegan', 'low_carb'];
 
@@ -59,6 +113,7 @@ export const MealSuggestCard = () => {
   const [preference, setPreference] = useState<DietPreference>(() => readPreference(user?.id));
   const [variant, setVariant] = useState(0);
   const [suggestions, setSuggestions] = useState<MealSuggestion[] | null>(null);
+  const [recipes, setRecipes] = useState<MealSuggestion[]>(() => readRecipes(user?.id));
   const [aiMeta, setAiMeta] = useState<{ title: string; summary: string; warning?: string } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [enabling, setEnabling] = useState(false);
@@ -202,6 +257,32 @@ export const MealSuggestCard = () => {
     setAiMeta(null);
   };
 
+  const updateGrams = (mealId: string, foodId: string, grams: number) => {
+    setSuggestions(prev => prev
+      ? prev.map(meal => (meal.id === mealId ? withGrams(meal, foodId, grams) : meal))
+      : prev);
+  };
+
+  const saveRecipe = (meal: MealSuggestion) => {
+    if (!user) return;
+    if (recipes.some(recipe => recipe.title === meal.title)) {
+      toast({ text: t('diet.recipeExists'), tone: 'error' });
+      return;
+    }
+    const recipe: MealSuggestion = { ...meal, id: `recipe-${crypto.randomUUID()}` };
+    const next = [recipe, ...recipes].slice(0, 30);
+    setRecipes(next);
+    writeRecipes(user.id, next);
+    toast({ text: t('diet.recipeSaved'), tone: 'success' });
+  };
+
+  const removeRecipe = (recipeId: string) => {
+    if (!user) return;
+    const next = recipes.filter(recipe => recipe.id !== recipeId);
+    setRecipes(next);
+    writeRecipes(user.id, next);
+  };
+
   const handleEstimate = () => {
     const result = estimateMealFromText(mealText, locale);
     setEstimate(result);
@@ -331,14 +412,30 @@ export const MealSuggestCard = () => {
                 {meal.items.map(item => (
                   <li key={`${meal.id}-${item.foodId}`}>
                     <span>{item.name}</span>
-                    <span>{item.grams} g</span>
+                    <span className="diet-portion">
+                      <input
+                        type="number"
+                        min={5}
+                        max={500}
+                        step={5}
+                        value={item.grams}
+                        aria-label={`${item.name} (g)`}
+                        onChange={event => updateGrams(meal.id, item.foodId, Number(event.target.value))}
+                      />
+                      g
+                    </span>
                   </li>
                 ))}
               </ul>
 
-              <button type="button" className="btn btn-primary diet-add" onClick={() => void logSuggestion(meal)}>
-                <Plus size={15} /> {t('diet.add')}
-              </button>
+              <div className="diet-meal-actions">
+                <button type="button" className="btn btn-primary diet-add" onClick={() => void logSuggestion(meal)}>
+                  <Plus size={15} /> {t('diet.add')}
+                </button>
+                <button type="button" className="btn btn-ghost diet-save" onClick={() => saveRecipe(meal)}>
+                  {t('diet.saveRecipe')}
+                </button>
+              </div>
             </article>
           ))}
         </div>
@@ -357,6 +454,39 @@ export const MealSuggestCard = () => {
         <p className="coach-quota">
           {t('diet.quota').replace('{used}', String(used)).replace('{limit}', String(AI_DAILY_LIMIT))}
         </p>
+      )}
+
+      {recipes.length > 0 && (
+        <div className="diet-recipes">
+          <div className="diet-recipes-head">
+            <span className="eyebrow">{t('diet.recipesEyebrow')}</span>
+            <strong>{t('diet.recipesTitle')}</strong>
+          </div>
+          <div className="diet-recipe-list">
+            {recipes.map(recipe => (
+              <div key={recipe.id} className="diet-recipe-row">
+                <div>
+                  <strong>{recipe.title}</strong>
+                  <span>{recipe.calories} kcal · P {recipe.protein} · C {recipe.carbs} · F {recipe.fat}</span>
+                </div>
+                <div className="diet-recipe-actions">
+                  <button type="button" className="btn btn-secondary" onClick={() => void logSuggestion(recipe)}>
+                    {t('diet.add')}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => removeRecipe(recipe.id)}
+                    aria-label={t('diet.removeRecipe')}
+                    title={t('diet.removeRecipe')}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="diet-estimate">

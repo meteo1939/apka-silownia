@@ -123,10 +123,8 @@ export const Login = () => {
 
             <p className="auth-email-chip">{email}</p>
 
-            <p
-              className="auth-success-note"
-              dangerouslySetInnerHTML={{ __html: t('login.successNotice') }}
-            />
+            <p className="auth-success-note">{t('login.successNotice')}</p>
+            <p className="auth-success-note auth-success-spam">{t('login.successNoticeSpam')}</p>
 
             <button
               onClick={() => { setEmailSent(false); setIsLogin(true); }}
