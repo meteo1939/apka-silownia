@@ -1118,7 +1118,7 @@ export const Workout = () => {
       </div>
 
       {restEndsAt && (
-        <div className="rest-bar" role="status" aria-live="polite">
+        <div className={`rest-bar${restLeft <= 10 ? ' is-low' : ''}`} role="status" aria-live="polite">
           <div className="rest-bar-top">
             <div>
               <div className="rest-bar-label">{t('workout.restTimer')}</div>

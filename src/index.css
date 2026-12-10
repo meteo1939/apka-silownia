@@ -15136,3 +15136,102 @@ body {
     font-size: 19px;
   }
 }
+
+/* ——— Rest timer: high-contrast graphite card ——— */
+.rest-bar {
+  min-width: 310px;
+  padding: 13px 15px 11px;
+  border-color: var(--accent-border) !important;
+  background:
+    radial-gradient(100% 150% at 100% 0%, rgba(154, 163, 173, 0.14), transparent 58%),
+    linear-gradient(160deg, #24282e 0%, #15181b 100%) !important;
+  color: var(--text) !important;
+  box-shadow:
+    0 22px 46px -20px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+.rest-bar-label {
+  color: var(--text-2) !important;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.rest-bar-time {
+  margin-top: 2px;
+  color: var(--text) !important;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgba(236, 238, 241, 0.12);
+}
+
+.rest-bar .btn-ghost {
+  color: var(--text-2) !important;
+}
+
+.rest-bar .btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2) !important;
+  color: var(--text) !important;
+}
+
+.rest-bar .btn-secondary {
+  border-color: var(--accent-border) !important;
+  background: var(--surface-2) !important;
+  color: var(--text) !important;
+}
+
+.rest-bar .btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent) !important;
+  background: var(--surface-3) !important;
+  color: var(--text) !important;
+}
+
+.rest-bar-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.rest-bar-track > span {
+  background: linear-gradient(90deg, var(--accent), var(--text-2)) !important;
+  box-shadow: 0 0 12px rgba(154, 163, 173, 0.28);
+}
+
+.rest-bar.is-low {
+  border-color: rgba(207, 111, 111, 0.65) !important;
+}
+
+.rest-bar.is-low .rest-bar-label,
+.rest-bar.is-low .rest-bar-time {
+  color: var(--danger) !important;
+}
+
+.rest-bar.is-low .rest-bar-track > span {
+  background: var(--danger) !important;
+}
+
+@media (max-width: 560px) {
+  .rest-bar {
+    min-width: 0;
+    width: calc(100% - 28px);
+    max-width: 420px;
+    padding: 12px 13px 10px;
+  }
+
+  .rest-bar-time {
+    font-size: 27px;
+  }
+
+  .rest-bar-actions {
+    gap: 4px;
+  }
+
+  .rest-bar-actions .btn {
+    padding: 6px 8px !important;
+    font-size: 10px !important;
+  }
+}
