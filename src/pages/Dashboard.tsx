@@ -593,55 +593,77 @@ export const Dashboard = () => {
 
       {coachContext && <CoachCard context={coachContext} />}
 
-      {showAvatarPicker && (
-        <section className="animate-fade-in card dashboard-full" style={{ padding: '16px', marginBottom: '20px' }}>
-          <h3 style={{ fontSize: '15px', marginBottom: '12px', color: 'var(--text-secondary)' }}>{t('dashboard.heroIcon')}</h3>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
-            {AVATARS.map(avatar => {
-              const Icon = avatar.icon;
-              const isSelected = avatar.id === currentIconId;
-              return (
-                <button
-                  key={avatar.id}
-                  onClick={() => { updateProfile({ heroIcon: avatar.id }); toast({ text: t('dashboard.avatarChanged'), tone: 'success' }); }}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', background: isSelected ? 'var(--accent-soft)' : 'var(--surface-hover)', border: isSelected ? '1px solid var(--accent-border)' : '1px solid transparent', borderRadius: '10px', cursor: 'pointer', transition: '0.2s all' }}
-                >
-                  <Icon size={24} color={isSelected ? 'var(--accent)' : 'var(--text-muted)'} />
-                </button>
-              );
-            })}
+      <Modal
+        open={showAvatarPicker}
+        onClose={() => setShowAvatarPicker(false)}
+        label={t('dashboard.heroIcon')}
+        cardStyle={{ padding: '22px', width: '100%', maxWidth: '430px' }}
+      >
+        <div className="avatar-modal-head">
+          <div>
+            <span className="eyebrow">{t('dashboard.personalization')}</span>
+            <h3>{t('dashboard.heroIcon')}</h3>
           </div>
-
-          <h3 style={{ fontSize: '15px', marginBottom: '10px', color: 'var(--text-secondary)' }}>{t('dashboard.borderColor')}</h3>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            {AVATAR_COLORS.map(col => {
-              const isSelected = (user.heroColor || 'magma') === col.id;
-              return (
-                <button
-                  key={col.id}
-                  title={t('dashboard.colorNames.' + col.id, col.label)}
-                  onClick={() => { updateProfile({ heroColor: col.id }); toast({ text: t('dashboard.colorChanged'), tone: 'success' }); }}
-                  style={{
-                    width: '36px', height: '36px', borderRadius: '50%',
-                    background: col.value,
-                    border: isSelected ? '2px solid var(--text)' : '2px solid transparent',
-                    boxShadow: 'none',
-                    cursor: 'pointer',
-                    transform: isSelected ? 'scale(1.1)' : 'scale(1)',
-                    transition: '0.15s all'
-                  }}
-                />
-              );
-            })}
-          </div>
-          <button
-            onClick={() => setShowAvatarPicker(false)}
-            style={{ fontSize: '12px', color: 'var(--text-muted)', background: 'transparent', border: 'none', cursor: 'pointer', padding: '4px 0' }}
-          >
-            {t('dashboard.closeBtn')}
+          <button type="button" className="avatar-modal-close" onClick={() => setShowAvatarPicker(false)} aria-label={t('common.close')}>
+            <X size={17} />
           </button>
-        </section>
-      )}
+        </div>
+
+        <div className="avatar-preview" style={{ borderColor: currentAvatarColor }}>
+          <CurrentIconNode size={44} color={currentAvatarColor} />
+          <span>{user.username}</span>
+          {selectedTitle && <em>{selectedTitle}</em>}
+        </div>
+
+        <div className="avatar-grid">
+          {AVATARS.map(avatar => {
+            const Icon = avatar.icon;
+            const isSelected = avatar.id === currentIconId;
+            return (
+              <button
+                key={avatar.id}
+                type="button"
+                className={`avatar-choice${isSelected ? ' is-selected' : ''}`}
+                aria-pressed={isSelected}
+                onClick={async () => {
+                  await updateProfile({ heroIcon: avatar.id });
+                  toast({ text: t('dashboard.avatarChanged'), tone: 'success' });
+                }}
+              >
+                <Icon size={24} color={isSelected ? 'var(--accent)' : 'var(--text-muted)'} />
+                {isSelected && <span className="avatar-choice-check"><Check size={12} /></span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="label avatar-color-label">{t('dashboard.borderColor')}</span>
+        <div className="avatar-colors">
+          {AVATAR_COLORS.map(col => {
+            const isSelected = (user.heroColor || 'magma') === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                className={`avatar-color${isSelected ? ' is-selected' : ''}`}
+                title={t('dashboard.colorNames.' + col.id, col.label)}
+                aria-pressed={isSelected}
+                onClick={async () => {
+                  await updateProfile({ heroColor: col.id });
+                  toast({ text: t('dashboard.colorChanged'), tone: 'success' });
+                }}
+                style={{ background: col.value }}
+              >
+                {isSelected && <Check size={14} />}
+              </button>
+            );
+          })}
+        </div>
+
+        <button type="button" className="btn btn-primary avatar-done" onClick={() => setShowAvatarPicker(false)}>
+          {t('dashboard.closeBtn')}
+        </button>
+      </Modal>
 
       {!onboarding && (
         <section className="card dashboard-full animate-fade-in" style={{ padding: '18px', marginBottom: '20px', border: '1px solid var(--accent-border)' }}>
