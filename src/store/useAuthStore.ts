@@ -140,6 +140,8 @@ export interface UserProfile {
   lastArenaReset: string;
   theme?: string;
   language?: string;
+  aiEnabled?: boolean;
+  aiConsentAt?: string | null;
 }
 
 interface AuthState {
@@ -227,6 +229,8 @@ interface ProfileRow {
   friends: string[] | null;
   theme: string | null;
   language: string | null;
+  ai_enabled?: boolean | null;
+  ai_consent_at?: string | null;
 }
 
 type ProfileUpdateRow = Partial<Omit<ProfileRow, 'id'>> & { updated_at?: string };
@@ -316,6 +320,8 @@ const mapProfileFromDB = (
   })),
   theme: profile.theme || 'dark',
   language: profile.language || 'pl',
+  aiEnabled: profile.ai_enabled ?? false,
+  aiConsentAt: profile.ai_consent_at ?? null,
 });
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
@@ -729,6 +735,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (updates.friends !== undefined) dbUpdates.friends = updates.friends;
     if (updates.theme !== undefined) dbUpdates.theme = updates.theme;
     if (updates.language !== undefined) dbUpdates.language = updates.language;
+    if (updates.aiEnabled !== undefined) dbUpdates.ai_enabled = updates.aiEnabled;
+    if (updates.aiConsentAt !== undefined) dbUpdates.ai_consent_at = updates.aiConsentAt;
     dbUpdates.updated_at = new Date().toISOString();
 
     const { error: updateError } = await supabase.from('profiles').update(dbUpdates).eq('id', user.id);

@@ -7978,3 +7978,219 @@ input:-webkit-autofill:focus {
     background: rgba(3, 5, 5, 0.88);
   }
 }
+
+/* ——— AI Coach card ——— */
+.coach-card {
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px solid var(--accent-border);
+  background:
+    linear-gradient(135deg, var(--accent-soft), transparent 58%),
+    var(--surface);
+}
+
+.coach-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.coach-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.coach-icon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.coach-eyebrow {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.coach-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.coach-headline {
+  margin: 0 0 6px;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.coach-summary {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+.coach-actions {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.coach-actions-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 7px;
+}
+
+.coach-actions ol {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.coach-actions li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.coach-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.coach-warning svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.coach-consent {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.coach-consent h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.coach-consent p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.coach-consent .coach-consent-note {
+  margin-bottom: 12px;
+  color: var(--text-muted);
+}
+
+.coach-consent-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coach-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.coach-privacy {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 460px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.coach-privacy svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.coach-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coach-buttons .btn {
+  padding: 9px 14px;
+  font-size: 12px;
+}
+
+.coach-quota {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.coach-error {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .coach-card {
+    padding: 16px;
+  }
+
+  .coach-headline {
+    font-size: 17px;
+  }
+
+  .coach-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .coach-buttons {
+    width: 100%;
+  }
+
+  .coach-buttons .btn {
+    flex: 1;
+  }
+}

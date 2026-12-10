@@ -32,6 +32,7 @@ dist-ssr
 graphify-out/
 __pycache__/
 *.pyc
+supabase/.temp/
 
 # Reference material, not project source
 Jak_pisac_prace_dr_L_Wieclaw_v3.8.docx

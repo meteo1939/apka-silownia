@@ -1,7 +1,7 @@
 # FitQuest — plan wdrożenia AI (wersja darmowa)
 
-**Data:** 27.11.2026  
-**Status:** propozycja architektury i roadmapy. Ten dokument nie zmienia kodu aplikacji.  
+**Data:** 27.11.2026, aktualizacja wdrożeniowa: 10.12.2026  
+**Status:** etap 1 (lokalny silnik reguł + karta na pulpicie) i etap 2 (Edge Function, zgoda, cache, kwota, Groq/Cloudflare) zrealizowane w kodzie. Warstwa LLM pozostaje opcjonalna i wymaga sekretu dostawcy.  
 **Zakres:** asystent treningowy i dietetyczny dla FitQuest (React + Supabase + Capacitor/Android).
 
 ---

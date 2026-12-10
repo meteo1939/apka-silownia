@@ -114,11 +114,36 @@ supabase/migrations/20261113090000_workout_details.sql
 supabase/migrations/20261117182000_security_hardening.sql
 supabase/migrations/20261118120000_profiles_select_own.sql
 supabase/migrations/20261122120000_account_deletion_and_meal_macros.sql
+supabase/migrations/20261209140000_ai_coach.sql
 ```
 
-Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro oraz funkcję `delete_own_account()`. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
+Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()` oraz tabele i limity opcjonalnego asystenta AI. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
 
-### 5. Testy i kontrola jakości
+### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
+
+Karta **Trener AI** na pulpicie działa od razu w trybie lokalnym: silnik reguł liczy analizę z danych w aplikacji, bez internetu, bez klucza i bez wysyłania czegokolwiek. Warstwa LLM jest opcjonalna i wymaga świadomej zgody użytkownika.
+
+**Co jest potrzebne, aby włączyć LLM:**
+
+1. Darmowe konto **Groq** (`https://console.groq.com`) i klucz API. **Nie dodawaj karty ani nie włączaj billing.**
+2. Sekret Supabase Edge Function o nazwie `GROQ_API_KEY` (Dashboard → Edge Functions → Secrets). Klucz nigdy nie trafia do kodu, `.env` z prefiksem `VITE_` ani APK.
+3. Opcjonalny fallback **Cloudflare Workers AI**: sekrety `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` oraz opcjonalnie `CLOUDFLARE_MODEL`.
+4. Opcjonalne limity: `AI_USER_DAILY_LIMIT` (domyślnie 3) i `AI_GLOBAL_DAILY_LIMIT` (domyślnie 60).
+
+Edge Function `ai-coach` jest już wdrożona z `verify_jwt: true`. Bez sekretu `GROQ_API_KEY` aplikacja nadal działa: po zgodzie użytkownika funkcja zwraca `provider_unavailable`, a klient pokazuje wynik lokalny.
+
+**Dlaczego to nie generuje kosztów po przekroczeniu limitu:**
+
+- dostawcy są używani wyłącznie w planie darmowym, bez metody płatności i bez włączonego billingu,
+- po wyczerpaniu limitu Groq/Cloudflare zwracają błąd (np. HTTP 429), a nie fakturę,
+- dodatkowo działa twarda kwota: 3 analizy na użytkownika dziennie, 60 dziennie globalnie i cache na 7 dni,
+- przy błędzie, braku internetu lub braku klucza aplikacja wraca do lokalnego silnika reguł.
+
+Free tier nie daje gwarancji SLA, a limity dostawców mogą się zmienić. Jeśli kiedykolwiek dodasz kartę lub włączysz billing u dostawcy, naliczenia staną się możliwe — dlatego tego nie robimy.
+
+**Prywatność:** do modelu trafiają tylko zagregowane liczby (treningi, serie, objętość, masa, kalorie, białko, BMI). Bez e-maila, nazwy użytkownika, notatek i nazw posiłków. AI jest domyślnie wyłączone i wymaga zapisanej zgody (`ai_consent_at`).
+
+### 6. Testy i kontrola jakości
 ```bash
 npm run lint
 npm test

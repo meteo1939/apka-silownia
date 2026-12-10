@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore, EXP_TO_NEXT_LEVEL, generateRandomItem, getPrestigeRank } from '../store/useAuthStore';
 import { Navigation } from '../components/Navigation';
 import { WorkoutHeatmap } from '../components/WorkoutHeatmap';
 import { Onboarding } from '../components/Onboarding';
+import { CoachCard } from '../components/CoachCard';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toastContext';
+import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   getSectionOrder,
@@ -82,6 +84,7 @@ export const Dashboard = () => {
   const user = useAuthStore(state => state.user);
   const workoutLogs = useAuthStore(state => state.workoutLogs);
   const onboarding = useAuthStore(state => state.onboarding);
+  const bodyWeightLog = useAuthStore(state => state.bodyWeightLog);
   const dashboardLayout = useAuthStore(state => state.dashboardLayout);
   const logout = useAuthStore(state => state.logout);
   const deleteAccount = useAuthStore(state => state.deleteAccount);
@@ -131,6 +134,18 @@ export const Dashboard = () => {
     }
     return false;
   });
+
+  const coachContext = useMemo(() => (
+    user
+      ? buildCoachContext({
+          user,
+          workoutLogs,
+          onboarding,
+          bodyWeightLog,
+          locale: coachLocaleFromLanguage(lang),
+        })
+      : null
+  ), [user, workoutLogs, onboarding, bodyWeightLog, lang]);
 
   useEffect(() => {
     if (!showAvatarPicker) return;
@@ -485,6 +500,8 @@ export const Dashboard = () => {
           </nav>
         </div>
       </header>
+
+      {coachContext && <CoachCard context={coachContext} />}
 
       {showAvatarPicker && (
         <section className="animate-fade-in card dashboard-full" style={{ padding: '16px', marginBottom: '20px' }}>
