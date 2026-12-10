@@ -62,6 +62,7 @@ import {
   sendDuel as sendDuelRpc,
   type Duel,
 } from '../lib/duels';
+import { claimDailyReward, claimSeasonReward } from '../lib/rewards';
 
 export interface MuscleStat {
   level: number;
@@ -1383,54 +1384,103 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     const levels = season.claimable;
     if (levels.length === 0) return null;
 
-    let coins = 0;
-    const items: Item[] = [];
-    for (const level of levels) {
-      const reward = getSeasonReward(level);
-      coins += reward.coins;
-      if (reward.chest) {
-        const item = generateRandomItem(reward.chest);
-        await get().lootItem(item);
-        items.push(item);
+    try {
+      let coins = 0;
+      const items: Item[] = [];
+      for (const level of levels) {
+        const remote = await claimSeasonReward(level);
+        if (!remote || remote.alreadyClaimed) continue;
+        coins += remote.coins;
+        if (remote.chest) {
+          const item = generateRandomItem(remote.chest);
+          await get().lootItem(item);
+          items.push(item);
+        }
       }
+
+      const next = withSeasonClaim(gamification, levels);
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      await get().loadUserData(user.id);
+      return { coins, items, levels };
+    } catch {
+      // Offline or older project without the RPC: keep the local fallback.
+      let coins = 0;
+      const items: Item[] = [];
+      for (const level of levels) {
+        const reward = getSeasonReward(level);
+        coins += reward.coins;
+        if (reward.chest) {
+          const item = generateRandomItem(reward.chest);
+          await get().lootItem(item);
+          items.push(item);
+        }
+      }
+      if (coins > 0) await get().addCoins(coins);
+      const next = withSeasonClaim(gamification, levels);
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      return { coins, items, levels };
     }
-
-    if (coins > 0) await get().addCoins(coins);
-    const next = withSeasonClaim(gamification, levels);
-    set({ gamification: next });
-    await saveUserMeta(user.id, { gamification: next });
-
-    return { coins, items, levels };
   },
 
   claimDailyBonus: async () => {
     const { user, gamification } = get();
     if (!user) return null;
 
-    const reward = getDailyClaim(gamification.daily);
-    const nextDaily = nextDailyState(gamification.daily);
-    if (!reward || !nextDaily) return null;
+    try {
+      const remote = await claimDailyReward();
+      if (!remote || remote.alreadyClaimed) return null;
+      const today = new Date().toISOString().split('T')[0];
+      const item = remote.day === 7 ? generateRandomItem('Rare') : null;
+      if (item) await get().lootItem(item);
 
-    const item = reward.chest ? generateRandomItem(reward.chest) : null;
-    if (item) await get().lootItem(item);
+      const next = {
+        ...gamification,
+        daily: {
+          lastClaimDate: today,
+          cycleDay: Math.max(0, Math.min(6, remote.day - 1)),
+          shields: Math.min(2, gamification.daily.shields + remote.shield),
+        },
+      };
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+      await get().loadUserData(user.id);
 
-    const next = { ...gamification, daily: nextDaily };
-    set({ gamification: next });
-    await saveUserMeta(user.id, { gamification: next });
+      return {
+        day: remote.day,
+        coins: remote.coins,
+        xp: remote.xp,
+        shield: remote.shield,
+        item,
+      };
+    } catch {
+      // Offline fallback uses the local calendar.
+      const reward = getDailyClaim(gamification.daily);
+      const nextDaily = nextDailyState(gamification.daily);
+      if (!reward || !nextDaily) return null;
 
-    if (reward.coins > 0) await get().addCoins(reward.coins);
-    if (reward.xp > 0) {
-      const muscle = INITIAL_MUSCLES[new Date().getDate() % INITIAL_MUSCLES.length];
-      await get().gainExp([muscle], reward.xp);
+      const item = reward.chest ? generateRandomItem(reward.chest) : null;
+      if (item) await get().lootItem(item);
+
+      const next = { ...gamification, daily: nextDaily };
+      set({ gamification: next });
+      await saveUserMeta(user.id, { gamification: next });
+
+      if (reward.coins > 0) await get().addCoins(reward.coins);
+      if (reward.xp > 0) {
+        const muscle = INITIAL_MUSCLES[new Date().getDate() % INITIAL_MUSCLES.length];
+        await get().gainExp([muscle], reward.xp);
+      }
+
+      return {
+        day: reward.day,
+        coins: reward.coins,
+        xp: reward.xp,
+        shield: reward.shield,
+        item,
+      };
     }
-
-    return {
-      day: reward.day,
-      coins: reward.coins,
-      xp: reward.xp,
-      shield: reward.shield,
-      item,
-    };
   },
 
   buyStreakShield: async () => {
@@ -1548,7 +1598,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   claimDuel: async (duelId) => {
     const result = await claimDuelRpc(duelId);
     if (result.error) return { ok: false, error: result.error };
-    await get().loadDuels();
+    const current = get().user;
+    if (current) await get().loadUserData(current.id);
+    else await get().loadDuels();
     return { ok: true };
   }
 }));

@@ -140,9 +140,12 @@ supabase/migrations/20261122120000_account_deletion_and_meal_macros.sql
 supabase/migrations/20261209140000_ai_coach.sql
 supabase/migrations/20261210130000_ai_coach_hardening.sql
 supabase/migrations/20261210131000_ai_quota_user_param.sql
+supabase/migrations/20261211090000_duels.sql
+supabase/migrations/20261211091000_duels_rls.sql
+supabase/migrations/20261211100000_reward_claims.sql
 ```
 
-Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()` oraz tabele i limity opcjonalnego asystenta AI. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
+Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1 oraz server-side claim ledger dla nagród dziennych, sezonowych i duelowych. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
 
 ### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
 
@@ -171,15 +174,19 @@ Free tier nie daje gwarancji SLA, a limity dostawców mogą się zmienić. Jeśl
 **Prywatność:** do modelu trafiają tylko zagregowane liczby (treningi, serie, objętość, masa, kalorie, białko, BMI, pozostałe makro i preferencja diety). Bez e-maila, nazwy użytkownika, notatek, nazw posiłków ani danych kontaktowych. AI jest domyślnie wyłączone i wymaga zapisanej zgody (`ai_consent_at`).
 
 ### 6. Grywalizacja i stan gry
-Wyzwania tygodnia, przepustka sezonowa, bonus dzienny, tarcze serii i wyzwania znajomych zapisują się w `user_metadata` (z lokalnym cache i synchronizacją), więc nie wymagają nowych tabel ani migracji. Postęp liczy się z istniejącej tabeli `workouts`, a nowe osiągnięcia korzystają z tabeli `achievements`. Ekwipunek zwiększa EXP i szansę na łup bez zmiany schematu.
+Wyzwania tygodnia, przepustka sezonowa, bonus dzienny, tarcze serii i wyzwania znajomych zapisują się w `user_metadata` (z lokalnym cache i synchronizacją). Nagrody dzienne, sezonowe i duelowe są zatwierdzane po stronie bazy przez RPC i tabelę `reward_claims`; postęp treningowy liczy się z tabeli `workouts`. Wyzwania 1v1 korzystają z tabeli `duels` i funkcji `send_duel`, `respond_duel`, `list_duels`, `claim_duel`. Ekwipunek zwiększa EXP i szansę na łup bez zmiany schematu.
 
 ### 7. Testy i kontrola jakości
 ```bash
 npm run lint
 npm test
+npm run test:coverage
+npm run test:e2e
+npm run a11y:contrast
 npm run build
+npm run bundle:check
 ```
-Build generuje również manifest PWA i service worker (`dist/manifest.webmanifest`, `dist/sw.js`).
+Testy E2E korzystają z Playwright. Publiczne scenariusze działają od razu; scenariusze zalogowane wymagają `E2E_EMAIL` i `E2E_PASSWORD`. Build generuje również manifest PWA i service worker (`dist/manifest.webmanifest`, `dist/sw.js`), a `bundle:check` pilnuje budżetu rozmiaru.
 
 ---
 
