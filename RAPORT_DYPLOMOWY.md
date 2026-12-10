@@ -8,7 +8,7 @@
 
 ## 📌 Temat Pracy
 
-**„Projekt i implementacja wieloplatformowej aplikacji mobilnej wspierającej aktywność fizyczną z wykorzystaniem mechanizmów grywalizacji"**
+**„Projekt systemu wspomagającego trening siłowy z wykorzystaniem mechanizmów grywalizacji"**
 
 Aplikacja nosi nazwę **FitQuest** i łączy funkcjonalność tradycyjnego dziennika treningowego z mechanikami gier RPG (role-playing game), motywując użytkowników do regularnej aktywności fizycznej poprzez system progresji postaci, walki na arenie, zdobywania ekwipunku oraz rywalizacji w rankingu.
 

@@ -9,8 +9,8 @@ Kierunek: Informatyka
 TEMAT PRACY
 -----------
 
-"Projekt i implementacja wieloplatformowej aplikacji mobilnej wspierajacej
-aktywnosc fizyczna z wykorzystaniem mechanizmow grywalizacji"
+"Projekt systemu wspomagajacego trening silowy z wykorzystaniem mechanizmow
+grywalizacji"
 
 Aplikacja nosi nazwe FitQuest i laczy funkcjonalnosc tradycyjnego dziennika
 treningowego z mechanikami gier RPG, motywujac uzytkownikow do regularnej
