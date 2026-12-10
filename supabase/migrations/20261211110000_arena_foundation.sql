@@ -301,6 +301,8 @@ set search_path = public, pg_temp
 as $$
 declare
   v_name text;
+  v_hero_icon text;
+  v_hero_color text;
   v_core integer := 1;
   v_arms integer := 1;
   v_legs integer := 1;
@@ -322,7 +324,9 @@ declare
   v_title_en text;
   v_recent jsonb := '[]'::jsonb;
 begin
-  select username into v_name from public.profiles where id = p_user;
+  select username, hero_icon, hero_color
+  into v_name, v_hero_icon, v_hero_color
+  from public.profiles where id = p_user;
   if v_name is null then
     return null;
   end if;
@@ -394,6 +398,8 @@ begin
     'name', v_name,
     'namePl', v_name,
     'nameEn', v_name,
+    'heroIcon', v_hero_icon,
+    'heroColor', v_hero_color,
     'titleKey', v_title_key,
     'titlePl', v_title_pl,
     'titleEn', v_title_en,

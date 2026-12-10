@@ -26,7 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Navigation } from '../components/Navigation';
-import { ChallengeCard } from '../components/ChallengeCard';
+import { ArenaFriendBattle } from '../components/ArenaFriendBattle';
 import { ArenaMuscleStats } from '../components/ArenaMuscleStats';
 import { useToast } from '../components/toastContext';
 import {
@@ -703,7 +703,11 @@ export const Arena = () => {
         </section>
       </div>
 
-      <ChallengeCard className="arena-challenge-card" />
+      <ArenaFriendBattle
+        fightsLeft={profile.fightsLeft}
+        busy={busy}
+        onFight={opponent => { void handleStart(opponent); }}
+      />
 
       <ArenaMuscleStats snapshot={state.snapshot} muscleStats={user.muscleStats} />
 

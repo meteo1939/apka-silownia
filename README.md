@@ -159,9 +159,10 @@ supabase/migrations/20261211112000_arena_progression.sql
 supabase/migrations/20261211120000_leaderboard_social.sql
 supabase/migrations/20261211121000_guilds.sql
 supabase/migrations/20261211122000_economy.sql
+supabase/migrations/20261211123000_arena_friends.sql
 ```
 
-Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych, serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania), prawdziwy ranking i feed znajomych, gildie oraz ekonomię serwerową. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
+Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych, serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania), prawdziwy ranking i feed znajomych, gildie, ekonomię serwerową oraz walki ze znajomymi na snapshotach. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
 
 ### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
 
@@ -204,6 +205,7 @@ Arena korzysta z tabel `arena_profiles`, `arena_snapshots`, `arena_battles`, `ar
 - **Dostępność:** tryb ograniczonych animacji, log `aria-live`, liczby HP obok pasków i auto-rozwiązanie walki.
 - **Statystyki mięśni w Arenie:** panel pokazuje poziom, EXP, aktualny bonus bojowy (HP, DMG, ARM, unik, energia, kryt), najmocniejszą partię i sugerowany focus z przejściem do planu treningu.
 - **Społeczność:** prawdziwy ranking profili, feed aktywności znajomych, wyszukiwanie graczy, gildie z kodem zaproszenia i wspólnym celem tygodniowym.
+- **Walka ze znajomym:** wybór znajomego w Arenie i prawdziwy pojedynek 1v1 na jego snapshotcie (MMR, nagrody i wynik po stronie serwera).
 - **Ekonomia:** trigger blokuje bezpośrednią zmianę monet/prestiżu przez klienta; `economy_spend_coins` waliduje zakupy, a `economy_add_coins`/`economy_add_prestige` mają dzienny limit.
 - **Telemetria:** opcjonalny `VITE_TELEMETRY_URL`, lokalny bufor zdarzeń, raport błędów i Web Vitals.
 

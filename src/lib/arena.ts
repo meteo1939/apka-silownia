@@ -16,6 +16,8 @@ export interface ArenaSnapshot {
   name: string;
   namePl: string;
   nameEn: string;
+  heroIcon?: string | null;
+  heroColor?: string | null;
   titleKey: string | null;
   titlePl: string | null;
   titleEn: string | null;
@@ -241,6 +243,8 @@ const rpc = async <T>(name: string, params?: Record<string, unknown>): Promise<T
 export const fetchArenaState = () => rpc<ArenaState>('arena_state');
 
 export const scoutArena = () => rpc<ArenaScoutResult>('arena_scout');
+
+export const fetchArenaFriends = () => rpc<ArenaSnapshot[]>('arena_friend_opponents');
 
 export const startArenaBattle = (params: {
   opponentUser?: string | null;
