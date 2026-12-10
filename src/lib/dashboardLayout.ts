@@ -4,6 +4,7 @@ export const DASHBOARD_SECTION_IDS = [
   'quests',
   'season',
   'challenge',
+  'guild',
   'vitals',
   'heatmap',
   'achievements',
@@ -65,7 +66,7 @@ export const normalizeDashboardLayout = (value: unknown): DashboardLayout => {
 export const getVisibleSections = (layout: DashboardLayout): DashboardSectionId[] =>
   layout.order.filter(id => !layout.hidden.includes(id));
 
-export const FULL_WIDTH_SECTIONS = ['quests', 'season', 'equipment', 'muscles'] as const;
+export const FULL_WIDTH_SECTIONS = ['quests', 'season', 'equipment', 'muscles', 'guild'] as const;
 
 const isFullWidthSection = (id: DashboardSectionId): boolean =>
   (FULL_WIDTH_SECTIONS as readonly string[]).includes(id);

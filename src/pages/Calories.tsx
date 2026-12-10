@@ -8,7 +8,10 @@ import { goalLabelKey } from '../lib/onboarding';
 import { mealMacros } from '../lib/nutrition';
 import { FOODS } from '../lib/nutrition/foods';
 import { getConsumedMacros, getDietTargets } from '../lib/diet/targets';
-import { Plus, Trash2, Scale, Search, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Scale, Search, Sparkles, Flame, Barcode } from 'lucide-react';
+import { ProgressRing } from '../components/ProgressRing';
+import { WaterTracker } from '../components/WaterTracker';
+import { BarcodeScanner } from '../components/BarcodeScanner';
 
 const INGREDIENTS = FOODS;
 
@@ -40,6 +43,7 @@ export const Calories = () => {
   const [selectedIngredient, setSelectedIngredient] = useState<typeof INGREDIENTS[0] | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [ingredientWeight, setIngredientWeight] = useState('');
+  const [showBarcode, setShowBarcode] = useState(false);
 
   if (!user) return null;
 
@@ -120,87 +124,114 @@ export const Calories = () => {
             {lang === 'pl' ? 'Planuj dietę i buduj formę gladiatora' : 'Plan your diet and build your gladiator physique'}
           </p>
         </div>
+        <button type="button" className="btn btn-secondary page-head-action" onClick={() => setShowBarcode(true)}>
+          <Barcode size={16} /> {lang === 'pl' ? 'Skanuj kod' : 'Scan barcode'}
+        </button>
       </header>
 
       {/* Calories Progress */}
-      <section className="nutrition-hud">
-        {onboarding && (
-          <div className="nutrition-chips">
-            <span className="meta-chip meta-chip-accent">
-              {t(goalLabelKey(onboarding.goal))}
-            </span>
-            <span className="meta-chip">
-              {t(`workout.plans.${onboarding.planId}.name`, onboarding.planId)}
-            </span>
-            <span className="meta-chip">
-              P {onboarding.protein}g · C {onboarding.carbs}g · F {onboarding.fat}g
-            </span>
-          </div>
-        )}
-
-        <div className="nutrition-top">
-          <div className="nutrition-main">
+      <section className="nutrition-overview" aria-labelledby="nutrition-overview-title">
+        <div className="nutrition-overview-head">
+          <div>
             <span className="eyebrow">
               {onboarding
                 ? (lang === 'pl' ? 'Cel kalorii z planu' : 'Plan calorie target')
                 : (lang === 'pl' ? 'Zapotrzebowanie (TDEE)' : 'Daily Target (TDEE)')}
             </span>
-            <div className="nutrition-value stat-display">
-              {consumed}
-              <span className="nutrition-sep">/</span>
-              <span className="nutrition-target">{tdee}</span>
-              <small>kcal</small>
-            </div>
+            <h2 id="nutrition-overview-title">
+              {lang === 'pl' ? 'Twój bilans dnia' : 'Your daily balance'}
+            </h2>
           </div>
-          <div className={`nutrition-remaining${overLimit ? ' is-over' : ''}`}>
-            <span className="eyebrow">{t('calories.remaining')}</span>
-            <div>
-              <strong className="stat-display">{Math.max(tdee - consumed, 0)}</strong>
-              <small>kcal</small>
+          {onboarding && (
+            <div className="nutrition-chips">
+              <span className="meta-chip meta-chip-accent">
+                {t(goalLabelKey(onboarding.goal))}
+              </span>
+              <span className="meta-chip">
+                {t(`workout.plans.${onboarding.planId}.name`, onboarding.planId)}
+              </span>
             </div>
-          </div>
+          )}
         </div>
 
-        <div
-          className={`nutrition-bar${overLimit ? ' is-over' : ''}`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={tdee}
-          aria-valuenow={Math.min(consumed, tdee)}
-          aria-label={t('calories.title')}
-        >
-          <span style={{ width: `${foodPercent}%` }} />
-        </div>
+        <div className="nutrition-overview-grid">
+          <div className={`nutrition-main-ring${overLimit ? ' is-over' : ''}`}>
+            <ProgressRing
+              size={250}
+              stroke={14}
+              progress={foodPercent}
+              color={overLimit ? 'var(--danger)' : 'var(--accent)'}
+              label={`${consumed} / ${tdee} kcal`}
+              className="nutrition-calorie-ring"
+            >
+              <span className="nutrition-ring-remaining stat-display">
+                {Math.max(tdee - consumed, 0)}
+              </span>
+              <span className="nutrition-ring-label">
+                {lang === 'pl' ? 'pozostało kcal' : 'kcal remaining'}
+              </span>
+              <span className="nutrition-ring-sub">{consumed} / {tdee}</span>
+            </ProgressRing>
+            <div className="nutrition-ring-meta">
+              <span><Flame size={13} /> {consumed} kcal</span>
+              <span>{foodPercent}%</span>
+            </div>
+            {overLimit && (
+              <p className="nutrition-warning">
+                {lang === 'pl' ? 'Przekroczono dzienny limit kalorii!' : 'Daily calorie limit exceeded!'}
+              </p>
+            )}
+          </div>
 
-        <div className="macro-grid">
-          <div className="macro-tile">
-            <div className="macro-head">
-              <span>{t('calories.protein')} (P)</span>
-              <span className="macro-value stat-display">{totalProtein}<small> / {proteinTarget} g</small></span>
+          <div className="nutrition-side">
+            <div className="macro-ring-grid">
+              <div className="macro-ring-item">
+                <ProgressRing
+                  size={96}
+                  stroke={8}
+                  progress={pPercent}
+                  color="var(--macro-protein)"
+                  label={`${totalProtein} / ${proteinTarget} g ${t('calories.protein')}`}
+                >
+                  <strong>{Math.max(proteinTarget - totalProtein, 0)}</strong>
+                  <span>g</span>
+                </ProgressRing>
+                <span className="macro-ring-name">{t('calories.protein')}</span>
+                <small>{totalProtein} / {proteinTarget} g</small>
+              </div>
+              <div className="macro-ring-item">
+                <ProgressRing
+                  size={96}
+                  stroke={8}
+                  progress={cPercent}
+                  color="var(--macro-carbs)"
+                  label={`${totalCarbs} / ${carbsTarget} g ${t('calories.carbs')}`}
+                >
+                  <strong>{Math.max(carbsTarget - totalCarbs, 0)}</strong>
+                  <span>g</span>
+                </ProgressRing>
+                <span className="macro-ring-name">{t('calories.carbs')}</span>
+                <small>{totalCarbs} / {carbsTarget} g</small>
+              </div>
+              <div className="macro-ring-item">
+                <ProgressRing
+                  size={96}
+                  stroke={8}
+                  progress={fPercent}
+                  color="var(--macro-fat)"
+                  label={`${totalFat} / ${fatTarget} g ${t('calories.fats')}`}
+                >
+                  <strong>{Math.max(fatTarget - totalFat, 0)}</strong>
+                  <span>g</span>
+                </ProgressRing>
+                <span className="macro-ring-name">{t('calories.fats')}</span>
+                <small>{totalFat} / {fatTarget} g</small>
+              </div>
             </div>
-            <div className="macro-track"><span style={{ width: `${pPercent}%` }} /></div>
-          </div>
-          <div className="macro-tile">
-            <div className="macro-head">
-              <span>{t('calories.carbs')} (C)</span>
-              <span className="macro-value stat-display">{totalCarbs}<small> / {carbsTarget} g</small></span>
-            </div>
-            <div className="macro-track"><span style={{ width: `${cPercent}%` }} /></div>
-          </div>
-          <div className="macro-tile">
-            <div className="macro-head">
-              <span>{t('calories.fats')} (F)</span>
-              <span className="macro-value stat-display">{totalFat}<small> / {fatTarget} g</small></span>
-            </div>
-            <div className="macro-track"><span style={{ width: `${fPercent}%` }} /></div>
+
+            <WaterTracker userId={user.id} weight={user.weight} />
           </div>
         </div>
-
-        {overLimit && (
-          <p className="nutrition-warning">
-            {lang === 'pl' ? 'Przekroczono dzienny limit kalorii!' : 'Daily calorie limit exceeded!'}
-          </p>
-        )}
       </section>
 
       <MealSuggestCard />
@@ -412,6 +443,14 @@ export const Calories = () => {
           </div>
         )}
       </section>
+
+      <BarcodeScanner
+        open={showBarcode}
+        onClose={() => setShowBarcode(false)}
+        onAdd={async (name, calories, macros) => {
+          await logMeal(name, calories, macros);
+        }}
+      />
 
     </div>
     <Navigation />

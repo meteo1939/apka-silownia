@@ -7,6 +7,7 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { CookieBanner } from './components/CookieBanner';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { ReminderWatcher } from './components/ReminderWatcher';
+import { initWebVitals, trackEvent } from './lib/telemetry';
 import './App.css';
 
 const Login = lazy(() => import('./pages/Login').then(module => ({ default: module.Login })));
@@ -44,6 +45,10 @@ const PageFallback = () => (
 const AnimatedRoutes = ({ isAuthenticated }: { isAuthenticated: boolean }) => {
   const location = useLocation();
 
+  useEffect(() => {
+    trackEvent('page_view', { path: location.pathname });
+  }, [location.pathname]);
+
   return (
     <div key={location.pathname}>
       <main id="main-content" tabIndex={-1}>
@@ -73,6 +78,10 @@ function App() {
   useEffect(() => {
     initSession();
   }, [initSession]);
+
+  useEffect(() => {
+    initWebVitals();
+  }, []);
 
   useEffect(() => {
     const handleOnline = () => { void syncPendingMeals(); };

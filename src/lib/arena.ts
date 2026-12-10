@@ -56,6 +56,7 @@ export interface ArenaBattleEvent {
   crit?: boolean;
   blocked?: boolean;
   dodge?: boolean;
+  counter?: boolean;
   playerHp: number;
   enemyHp: number;
   playerEnergy: number;

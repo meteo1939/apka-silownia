@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Plus, RefreshCw } from 'lucide-react';
+import { CalendarDays, Check, Copy, Plus, RefreshCw, ShoppingCart } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTranslation } from '../lib/translations';
 import { useToast } from './toastContext';
@@ -29,6 +29,8 @@ export const MealWeekCard = () => {
   const [selected, setSelected] = useState(() => todayPlanIndex());
   const [plans, setPlans] = useState<Record<number, MealSuggestion[]>>({});
   const [variant, setVariant] = useState(0);
+  const [showShopping, setShowShopping] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const locale = lang === 'en' ? 'en' : 'pl';
   const labels = lang === 'en' ? weekdayLabels.en : weekdayLabels.pl;
@@ -69,6 +71,51 @@ export const MealWeekCard = () => {
 
   const current = plans[selected] ?? [];
 
+  const shoppingList = (() => {
+    if (!user || !targets) return [];
+    const preference = readPreference(user.id);
+    const totals = new Map<string, { name: string; grams: number }>();
+    for (let day = 0; day < 7; day += 1) {
+      const date = new Date();
+      date.setDate(date.getDate() + day - todayPlanIndex(date));
+      const meals = buildLocalMealSuggestions({
+        remaining: {
+          calories: targets.calories,
+          protein: targets.protein,
+          carbs: targets.carbs,
+          fat: targets.fat,
+        },
+        preference,
+        locale,
+        variant: variant + day,
+        now: date,
+      });
+      for (const meal of meals) {
+        for (const item of meal.items) {
+          const existing = totals.get(item.foodId);
+          totals.set(item.foodId, {
+            name: item.name,
+            grams: (existing?.grams ?? 0) + item.grams,
+          });
+        }
+      }
+    }
+    return Array.from(totals.values())
+      .map(item => ({ ...item, grams: Math.ceil(item.grams / 10) * 10 }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  })();
+
+  const copyShoppingList = async () => {
+    const text = shoppingList.map(item => `${item.name}: ${item.grams} g`).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   const addMeal = async (meal: MealSuggestion) => {
     const name = `${meal.title}: ${meal.items.map(item => `${item.name} ${item.grams} g`).join(', ')}`;
     await logMeal(name, meal.calories, {
@@ -89,20 +136,53 @@ export const MealWeekCard = () => {
             <h3 id="diet-week-title" className="game-title">{t('diet.weekTitle')}</h3>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => {
-            const next = variant + 1;
-            setVariant(next);
-            generate(selected, next);
-          }}
-        >
-          <RefreshCw size={14} /> {t('diet.weekGenerate')}
-        </button>
+        <div className="diet-week-actions">
+          <button
+            type="button"
+            className={`btn btn-ghost${showShopping ? ' is-active' : ''}`}
+            onClick={() => setShowShopping(current => !current)}
+            aria-expanded={showShopping}
+          >
+            <ShoppingCart size={14} /> {lang === 'pl' ? 'Lista zakupów' : 'Shopping list'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              const next = variant + 1;
+              setVariant(next);
+              generate(selected, next);
+            }}
+          >
+            <RefreshCw size={14} /> {t('diet.weekGenerate')}
+          </button>
+        </div>
       </div>
 
       <p className="diet-desc">{t('diet.weekDesc')}</p>
+
+      {showShopping && (
+        <div className="diet-shopping">
+          <div className="diet-shopping-head">
+            <div>
+              <span className="eyebrow">{lang === 'pl' ? 'Gotowe na zakupy' : 'Ready to shop'}</span>
+              <strong>{lang === 'pl' ? 'Lista na 7 dni' : '7-day shopping list'}</strong>
+            </div>
+            <button type="button" className="btn btn-secondary" onClick={() => void copyShoppingList()}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? (lang === 'pl' ? 'Skopiowano' : 'Copied') : (lang === 'pl' ? 'Kopiuj' : 'Copy')}
+            </button>
+          </div>
+          <ul className="diet-shopping-list">
+            {shoppingList.map(item => (
+              <li key={item.name}>
+                <span>{item.name}</span>
+                <strong>{item.grams} g</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="diet-week-tabs" role="tablist" aria-label={t('diet.weekTitle')}>
         {labels.map((label, index) => (

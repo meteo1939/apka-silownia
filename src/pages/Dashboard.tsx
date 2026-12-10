@@ -9,6 +9,8 @@ import { DailyBonusCard } from '../components/DailyBonusCard';
 import { QuestCard } from '../components/QuestCard';
 import { SeasonPassCard } from '../components/SeasonPassCard';
 import { ChallengeCard } from '../components/ChallengeCard';
+import { GuildCard } from '../components/GuildCard';
+import { TodayOverview } from '../components/TodayOverview';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toastContext';
 import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
@@ -71,19 +73,19 @@ const LAYOUT_PRESETS: { id: string; labelKey: string; icon: typeof Dumbbell; hid
     id: 'training',
     labelKey: 'dashboard.presetTraining',
     icon: Dumbbell,
-    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'muscles'],
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'muscles', 'guild'],
   },
   {
     id: 'diet',
     labelKey: 'dashboard.presetDiet',
     icon: Apple,
-    hidden: ['quests', 'season', 'challenge', 'equipment', 'muscles'],
+    hidden: ['quests', 'season', 'challenge', 'equipment', 'muscles', 'guild'],
   },
   {
     id: 'minimal',
     labelKey: 'dashboard.presetMinimal',
     icon: Target,
-    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'equipment', 'muscles'],
+    hidden: ['daily', 'vitals', 'heatmap', 'achievements', 'equipment', 'muscles', 'guild'],
   },
 ];
 
@@ -104,6 +106,7 @@ const SECTION_LABELS: Record<DashboardSectionId, string> = {
   achievements: 'dashboard.sectionAchievements',
   equipment: 'dashboard.sectionEquipment',
   muscles: 'dashboard.sectionMuscles',
+  guild: 'dashboard.sectionGuild',
 };
 
 const ACHIEVEMENT_LABELS: Record<string, { pl: string; en: string }> = {
@@ -586,6 +589,8 @@ export const Dashboard = () => {
         </div>
       </header>
 
+      <TodayOverview className="dashboard-full" />
+
       {coachContext && <CoachCard context={coachContext} />}
 
       {showAvatarPicker && (
@@ -728,6 +733,14 @@ export const Dashboard = () => {
         <ChallengeCard
           className={wideSections.has('challenge') ? 'dashboard-full' : ''}
           order={sectionOrder('challenge')}
+        />
+      )}
+
+      {/* ——— GUILD ——— */}
+      {!layout.hidden.includes('guild') && (
+        <GuildCard
+          className={wideSections.has('guild') ? 'dashboard-full' : ''}
+          order={sectionOrder('guild')}
         />
       )}
 

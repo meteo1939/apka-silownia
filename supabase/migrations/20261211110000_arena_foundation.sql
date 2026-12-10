@@ -259,6 +259,11 @@ as $$
       'descPl', 'Obrażenia rosną o 15%, ale pancerz spada o 10%.',
       'descEn', 'Damage is up 15%, but armor is down 10%.'
     )
+    when 'weekend' then jsonb_build_object(
+      'key', 'weekend', 'namePl', 'Weekend Areny', 'nameEn', 'Arena Weekend',
+      'descPl', 'Nagrody z walk są zwiększone o 25%.',
+      'descEn', 'Battle rewards are increased by 25%.'
+    )
     else jsonb_build_object(
       'key', 'standard', 'namePl', 'Otwarty Piasek', 'nameEn', 'Open Sand',
       'descPl', 'Brak modyfikatora. Czysta walka na piasku.',
@@ -275,7 +280,12 @@ as $$
 declare
   v_keys text[] := array['standard', 'crit', 'iron', 'no_heal', 'energy', 'blood'];
   v_index integer;
+  v_isodow integer;
 begin
+  v_isodow := extract(isodow from public.arena_today())::integer;
+  if v_isodow in (6, 7) then
+    return public.arena_modifier_by_key('weekend');
+  end if;
   v_index := (abs(hashtextextended(public.arena_today()::text, 0)) % 6)::integer + 1;
   return public.arena_modifier_by_key(v_keys[v_index]);
 end;

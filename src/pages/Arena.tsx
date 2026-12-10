@@ -63,6 +63,8 @@ import {
 } from '../lib/arena';
 import { useTranslation } from '../lib/translations';
 import { useAuthStore } from '../store/useAuthStore';
+import { getHeroColor } from '../lib/heroAppearance';
+import { HeroGlyph } from '../components/HeroGlyph';
 
 const copy = (lang: string, pl: string, en: string) => (lang === 'pl' ? pl : en);
 
@@ -142,11 +144,15 @@ const formatArenaEvent = (event: ArenaBattleEvent, battle: ArenaBattle, lang: st
   if (event.outcome === 'crit') {
     return copy(
       lang,
-      `KRYT! ${actor} zadaje ${damage} obrażeń.`,
-      `CRIT! ${actor} deals ${damage} damage.`,
+      `${event.counter ? 'KONTRA! ' : ''}KRYT! ${actor} zadaje ${damage} obrażeń.`,
+      `${event.counter ? 'COUNTER! ' : ''}CRIT! ${actor} deals ${damage} damage.`,
     );
   }
-  return copy(lang, `${actor} zadaje ${damage} obrażeń.`, `${actor} deals ${damage} damage.`);
+  return copy(
+    lang,
+    `${event.counter ? 'KONTRA! ' : ''}${actor} zadaje ${damage} obrażeń.`,
+    `${event.counter ? 'COUNTER! ' : ''}${actor} deals ${damage} damage.`,
+  );
 };
 
 const errorMessage = (error: unknown, lang: string) => {
@@ -568,6 +574,7 @@ export const Arena = () => {
 
   const profile = state.profile;
   const division = getArenaDivisionById(profile.division);
+  const heroColor = getHeroColor(user.heroColor);
   const weeklyNet = profile.weeklyWins - profile.weeklyLosses;
   const weeklyProgress = clamp(((weeklyNet + 3) / 6) * 100, 0, 100);
   const activeDuels = duels.filter(duel => duel.status === 'accepted').length;
@@ -791,19 +798,29 @@ export const Arena = () => {
     const enemyName = opponentName(battle.opponent, lang);
     return (
       <div className="arena-battle-stack">
-        <div className="arena-stage">
+        <div className={`arena-stage is-${profile.division}`}>
           <div className="arena-stage-top">
             <span>{battle.isBoss ? 'ARENA // BOSS' : 'ARENA // 07'}</span>
             <span>{battle.isBoss ? copy(lang, 'Pojedynek z bossem', 'Boss fight') : copy(lang, 'Pojedynek', 'Duel')}</span>
           </div>
 
           <div className="arena-fighter">
-            <div className="arena-portrait is-player">
-              <Shield size={30} color="var(--accent)" />
+            <div
+              className="arena-portrait is-player"
+              style={{
+                borderColor: heroColor,
+                background: `radial-gradient(circle at 50% 35%, ${heroColor}22, var(--surface) 72%)`,
+              }}
+            >
+              <HeroGlyph iconId={user.heroIcon} size={32} color={heroColor} />
               <div className="arena-fighter-tag">{copy(lang, 'TY', 'YOU')}</div>
             </div>
             <strong className="arena-fighter-name">{battle.player.name}</strong>
             <div className="arena-fighter-power">{t('arena.power')} {battle.player.power}</div>
+            <div className="arena-status-chips">
+              {battle.playerGuard && <span className="arena-status-chip is-guard"><Shield size={10} /> {copy(lang, 'Garda', 'Guard')}</span>}
+              {battle.playerFocus > 0 && <span className="arena-status-chip is-focus"><Zap size={10} /> {copy(lang, 'Skupienie', 'Focus')} ×{battle.playerFocus}</span>}
+            </div>
           </div>
 
           <div className="arena-vs">
@@ -818,6 +835,10 @@ export const Arena = () => {
             </div>
             <strong className="arena-fighter-name">{enemyName}</strong>
             <div className="arena-fighter-power">{t('arena.power')} {battle.opponent.power}</div>
+            <div className="arena-status-chips">
+              {battle.enemyGuard && <span className="arena-status-chip is-guard"><Shield size={10} /> {copy(lang, 'Garda', 'Guard')}</span>}
+              {battle.enemyFocus > 0 && <span className="arena-status-chip is-focus"><Zap size={10} /> {copy(lang, 'Skupienie', 'Focus')} ×{battle.enemyFocus}</span>}
+            </div>
           </div>
 
           {lastEvent && lastEvent.damage > 0 && (
@@ -948,7 +969,7 @@ export const Arena = () => {
         </div>
 
         {showSummary && (
-          <div className={`card arena-summary${battle.status === 'won' ? ' is-win' : ' is-loss'}`}>
+          <div className={`card arena-summary arena-reward-pop${battle.status === 'won' ? ' is-win' : ' is-loss'}`}>
             <div className="arena-summary-icon">
               {battle.status === 'won' ? <Trophy size={30} color="var(--accent)" /> : <Flame size={30} color="var(--danger)" />}
             </div>

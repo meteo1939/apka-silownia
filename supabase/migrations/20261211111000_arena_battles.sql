@@ -100,6 +100,8 @@ declare
   v_blocked boolean := false;
   v_dodge boolean := false;
   v_crit boolean := false;
+  v_counter boolean := false;
+  v_counter_bonus numeric := 1.0;
   v_roll numeric;
 begin
   if v_action not in ('strike', 'heavy', 'block', 'focus') then
@@ -158,6 +160,7 @@ begin
       'crit', false,
       'blocked', false,
       'dodge', true,
+      'counter', false,
       'heal', 0
     );
   end if;
@@ -170,10 +173,26 @@ begin
   v_crit := v_roll < least(95, v_crit_chance);
 
   v_variance := 0.85 + (public.arena_roll(p_seed, p_turn, p_actor || ':variance') / 100.0 * 0.30);
+  v_counter := (
+    (p_attacker->>'mainStat') = 'Chest' and (p_defender->>'mainStat') = 'Back'
+  ) or (
+    (p_attacker->>'mainStat') = 'Back' and (p_defender->>'mainStat') = 'Legs'
+  ) or (
+    (p_attacker->>'mainStat') = 'Legs' and (p_defender->>'mainStat') = 'Core'
+  ) or (
+    (p_attacker->>'mainStat') = 'Core' and (p_defender->>'mainStat') = 'Shoulders'
+  ) or (
+    (p_attacker->>'mainStat') = 'Shoulders' and (p_defender->>'mainStat') = 'Arms'
+  ) or (
+    (p_attacker->>'mainStat') = 'Arms' and (p_defender->>'mainStat') = 'Chest'
+  );
+  v_counter_bonus := case when v_counter then 1.10 else 1.0 end;
+
   v_raw := coalesce((p_attacker->>'damage')::numeric, 10)
     * case when v_action = 'heavy' then 1.8 else 1.0 end
     * case when v_crit then 2.2 else 1.0 end
     * v_variance
+    * v_counter_bonus
     * case when p_modifier = 'blood' then 1.15 else 1.0 end;
 
   v_armor := coalesce((p_defender->>'armor')::numeric, 0)
@@ -197,6 +216,7 @@ begin
     'crit', v_crit,
     'blocked', v_blocked,
     'dodge', false,
+    'counter', v_counter,
     'heal', 0
   );
 end;
@@ -473,6 +493,9 @@ begin
   if p_won then
     v_power := coalesce((v_battle.opponent_snapshot->>'power')::integer, 6);
     v_mult := coalesce((v_battle.opponent_snapshot->>'rewardMultiplier')::numeric, 1.0);
+    if v_battle.modifier = 'weekend' then
+      v_mult := v_mult * 1.25;
+    end if;
     v_coins := round((30 + v_power * 1.2) * v_mult)::integer;
     v_prestige := round((8 + v_power * 0.5) * v_mult)::integer;
     v_xp := round(v_coins * 0.8)::integer;
@@ -657,6 +680,7 @@ begin
     'crit', coalesce((v_result->>'crit')::boolean, false),
     'blocked', coalesce((v_result->>'blocked')::boolean, false),
     'dodge', coalesce((v_result->>'dodge')::boolean, false),
+    'counter', coalesce((v_result->>'counter')::boolean, false),
     'playerHp', v_player_hp,
     'enemyHp', v_enemy_hp,
     'playerEnergy', v_player_energy,
@@ -733,6 +757,7 @@ begin
     'crit', coalesce((v_result->>'crit')::boolean, false),
     'blocked', coalesce((v_result->>'blocked')::boolean, false),
     'dodge', coalesce((v_result->>'dodge')::boolean, false),
+    'counter', coalesce((v_result->>'counter')::boolean, false),
     'playerHp', v_player_hp,
     'enemyHp', v_enemy_hp,
     'playerEnergy', v_player_energy,

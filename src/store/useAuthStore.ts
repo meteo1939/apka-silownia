@@ -221,8 +221,8 @@ interface AuthState {
   logMeal: (name: string, calories: number, macros?: Macros) => Promise<void>;
   removeMeal: (id: string, calories: number) => Promise<void>;
   syncPendingMeals: () => Promise<void>;
-  addFriend: (username: string) => void;
-  removeFriend: (username: string) => void;
+  addFriend: (username: string) => Promise<void>;
+  removeFriend: (username: string) => Promise<void>;
   lootItem: (item: Item) => Promise<void>;
   equipItem: (itemId: string, slot: 'weapon' | 'armor' | 'accessory') => Promise<void>;
   unequipItem: (slot: 'weapon' | 'armor' | 'accessory') => Promise<void>;
@@ -297,6 +297,7 @@ interface ProfileRow {
   consumed_calories: number;
   last_login_date: string | null;
   hero_icon: string | null;
+  hero_color: string | null;
   coins: number;
   prestige: number;
   arena_fights_left: number;
@@ -369,6 +370,7 @@ const mapProfileFromDB = (
   consumedCalories: profile.consumed_calories,
   lastLoginDate: profile.last_login_date,
   heroIcon: profile.hero_icon || undefined,
+  heroColor: profile.hero_color || undefined,
   coins: profile.coins,
   prestige: profile.prestige,
   arenaFightsLeft: profile.arena_fights_left,
@@ -831,6 +833,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (updates.height !== undefined) dbUpdates.height = updates.height;
     if (updates.weight !== undefined) dbUpdates.weight = updates.weight;
     if (updates.heroIcon !== undefined) dbUpdates.hero_icon = updates.heroIcon;
+    if (updates.heroColor !== undefined) dbUpdates.hero_color = updates.heroColor;
     if (updates.level !== undefined) dbUpdates.level = updates.level;
     if (updates.totalExp !== undefined) dbUpdates.total_exp = updates.totalExp;
     if (updates.streak !== undefined) dbUpdates.streak = updates.streak;
@@ -1176,19 +1179,32 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
   }),
 
-  addFriend: (username) => {
+  addFriend: async (username) => {
     const { user } = get();
     if (!user) return;
-    const friends = user.friends || [];
-    if (friends.includes(username)) return;
-    get().updateProfile({ friends: [...friends, username] });
+    const trimmed = username.trim();
+    if (!trimmed) return;
+    const { data, error } = await supabase.rpc('add_friend_by_username', { p_username: trimmed });
+    if (error) return;
+    const friends = Array.isArray((data as { friends?: string[] } | null)?.friends)
+      ? (data as { friends: string[] }).friends
+      : Array.from(new Set([...(user.friends || []), trimmed]));
+    set(state => ({
+      user: state.user ? { ...state.user, friends } : null,
+    }));
   },
 
-  removeFriend: (username) => {
+  removeFriend: async (username) => {
     const { user } = get();
     if (!user) return;
-    const friends = user.friends || [];
-    get().updateProfile({ friends: friends.filter(f => f !== username) });
+    const { data, error } = await supabase.rpc('remove_friend_by_username', { p_username: username });
+    if (error) return;
+    const friends = Array.isArray((data as { friends?: string[] } | null)?.friends)
+      ? (data as { friends: string[] }).friends
+      : (user.friends || []).filter(friend => friend !== username);
+    set(state => ({
+      user: state.user ? { ...state.user, friends } : null,
+    }));
   },
 
   lootItem: async (item: Item) => {
@@ -1277,28 +1293,49 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }));
   },
 
-  addPrestige: async (amount: number) => {
+  addPrestige: async (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
-    const newPrestige = (user.prestige || 0) + amount;
-    await get().updateProfile({ prestige: newPrestige });
-  },
+    const { data, error } = await supabase.rpc('economy_add_prestige', { p_amount: amount });
+    if (error) {
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          prestige: (state.user.prestige || 0) + amount,
+        } : null,
+      }));
+      return;
+    }
+    const prestige = Number((data as { prestige?: number } | null)?.prestige ?? (user.prestige || 0) + amount);
+    set(state => ({ user: state.user ? { ...state.user, prestige } : null }));
+  }),
 
   addCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
-    await get().updateProfile({ coins: (user.coins || 0) + amount });
+    const { data, error } = await supabase.rpc('economy_add_coins', { p_amount: amount });
+    if (error) {
+      set(state => ({
+        user: state.user ? {
+          ...state.user,
+          coins: (state.user.coins || 0) + amount,
+        } : null,
+      }));
+      return;
+    }
+    const coins = Number((data as { coins?: number } | null)?.coins ?? (user.coins || 0) + amount);
+    set(state => ({ user: state.user ? { ...state.user, coins } : null }));
   }),
 
   deductCoins: (amount: number) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return false;
-    const currentCoins = user.coins || 0;
-    if (currentCoins >= amount) {
-      await get().updateProfile({ coins: currentCoins - amount });
-      return true;
-    }
-    return false;
+    const { data, error } = await supabase.rpc('economy_spend_coins', { p_amount: amount });
+    if (error) return false;
+    const result = data as { ok?: boolean; coins?: number } | null;
+    const coins = Number(result?.coins ?? user.coins ?? 0);
+    set(state => ({ user: state.user ? { ...state.user, coins } : null }));
+    return result?.ok === true;
   }),
 
   useArenaFight: async () => {

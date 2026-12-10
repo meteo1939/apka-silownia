@@ -48,11 +48,25 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
 
 export const showNotification = (title: string, body: string, tag: string): void => {
   if (!notificationSupported() || Notification.permission !== 'granted') return;
-  try {
-    new Notification(title, { body, tag, icon: '/pwa-192x192.png' });
-  } catch {
-    // Some browsers only allow notifications from a service worker.
-  }
+  const show = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.showNotification(title, {
+          body,
+          tag,
+          icon: '/pwa-192x192.png',
+          badge: '/favicon-32x32.png',
+          data: { url: '/' },
+        });
+        return;
+      }
+      new Notification(title, { body, tag, icon: '/pwa-192x192.png' });
+    } catch {
+      // Some browsers only allow notifications from a service worker.
+    }
+  };
+  void show();
 };
 
 export const notifyRestFinished = (userId: string | undefined): void => {

@@ -39,6 +39,26 @@ test.describe('authenticated flows', () => {
     await expect(page.locator('.challenge-card')).toBeVisible();
   });
 
+  test('diet rings, water and barcode entry render', async ({ page }) => {
+    await page.goto('/calories');
+    await expect(page.locator('.nutrition-overview')).toBeVisible();
+    await expect(page.locator('.nutrition-calorie-ring')).toBeVisible();
+    await expect(page.locator('.macro-ring-item')).toHaveCount(3);
+    await expect(page.locator('.water-card')).toBeVisible();
+    await page.getByRole('button', { name: /Skanuj kod|Scan barcode/i }).click();
+    await expect(page.locator('.barcode-head')).toBeVisible();
+  });
+
+  test('real leaderboard and guild card render', async ({ page }) => {
+    await page.goto('/leaderboard');
+    await expect(page.locator('.social-row')).not.toHaveCount(0);
+    await expect(page.locator('.seg-btn').filter({ hasText: /Arena/i })).toBeVisible();
+
+    await page.goto('/');
+    await expect(page.locator('.today-overview')).toBeVisible();
+    await expect(page.locator('.guild-card')).toBeVisible();
+  });
+
   test('arena lobby, tabs and scouting render', async ({ page }) => {
     await page.goto('/arena');
     await expect(page.locator('.arena-title')).toBeVisible();

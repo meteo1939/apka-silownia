@@ -17,13 +17,10 @@ Projekt składa się z dwóch powiązanych części:
   - **Przepustka sezonowa** — 30 poziomów miesięcznych z nagrodami i skrzyniami na kamieniach milowych (EXP sezonu liczy się z treningów).
   - **Wyzwanie 1 na 1 ze znajomym** z celem treningowym, postępem i gotową treścią do skopiowania.
 - **🏅 Osiągnięcia z rzadkością i tytułami**: 13 osiągnięć (Common → Legendary), opis warunków i wybierany **tytuł przy nicku** (np. „Łowca Rekordów”, „Mistrz Sezonu”).
-- **⚔️ Dywizje Areny**: Brąz → Srebro → Złoto → Platyna → Diament → Mistrz, wyliczane z prestiżu, z paskiem postępu do awansu.
+- **⚔️ Arena 2.0 (serwerowa)**: Snapshoty graczy, seeded RNG, aktywne umiejętności (cios, mocny cios, blok, skupienie), MMR, tygodniowe awanse/spadki, miesięczne sezony, boss tygodnia, modyfikatory dnia, weekendowe bonusy, kontry głównych atutów, rewanże, replay i historia walk. Wyniki i nagrody liczy baza, nie klient.
+- **🏅 Osiągnięcia z rzadkością i tytułami**: 13 osiągnięć (Common → Legendary), opis warunków i wybierany **tytuł przy nicku** (np. „Łowca Rekordów”, „Mistrz Sezonu”). Tytuły areny są widoczne przy nicku w rankingu.
 - **🎁 Ekwipunek z realnym efektem**: założone przedmioty zwiększają EXP z treningu (do +15%) i szansę na łup (30% + bonus); podsumowanie treningu pokazuje rozbicie EXP i nowe osiągnięcia.
 - **📈 Poziomy Mięśni (Statystyki)**: Każda partia ciała (Klatka, Plecy, Nogi, Ramiona, Barki, Brzuch) ma swój własny poziom oraz pasek postępu wraz z czytelnym wskaźnikiem EXP (np. `120/300`) oraz procentowym postępem.
-- **⚔️ Arena Gladiatorów (Matchmaking & Walka)**:
-  - Ekran skanowania z dynamicznym radarem wyszukującym pretendentów.
-  - Wybór spośród **6 przeciwników** podzielonych na kategorie trudności: **Słaby** (0.5x nagrody), **Równy** (1.0x nagrody), **Silny** (1.6x nagrody).
-  - Wizualne starcia z animacjami doskoku (lunge), uników (dodge) i efektów cięć.
 - **🎁 Czarny Rynek (Sklep ze Skrzynkami)**:
   - Zakup losowego ekwipunku o zróżnicowanej rzadkości (Common, Rare, Epic, Legendary).
   - W pełni animowany proces otwierania skrzyń – 1.5-sekundowa sekwencja drżenia i pulsowania prezentu 🎁 przed ukazaniem wylosowanego przedmiotu.
@@ -34,6 +31,10 @@ Projekt składa się z dwóch powiązanych części:
   - Automatyczne wyliczanie zapotrzebowania na Białko (2g/kg), Tłuszcze (1g/kg) i Węglowodany.
   - Cele kalorii i makro pobierane z onboardingu (o ile został ukończony).
   - Wyszukiwarka produktów oraz kreator dodawania własnych posiłków.
+  - **Kołowy wskaźnik dnia** — duży pierścień kalorii z liczbą pozostałych kcal w środku oraz trzy mniejsze pierścienie białka, węglowodanów i tłuszczu pokazujące brakującą ilość.
+  - **Woda** — dziennik nawodnienia z celem wyliczanym z masy ciała, szybkim dodawaniem 250/500 ml i zapisem lokalnym.
+  - **Lista zakupów** — generowana z planu 7 dni, z możliwością skopiowania.
+  - **Skaner kodów kreskowych** — kamera lub ręczny EAN, produkt pobierany z Open Food Facts, gramatura i makro przeliczane lokalnie.
   - Makroskładniki są zapisywane w dedykowanych kolumnach `meals` (`protein`, `carbs`, `fat`), a stary format nazw z sufiksem `|P:..g,C:..g,F:..g` pozostaje obsługiwany jako fallback.
 - **🏋️ Aktywna Sesja Treningowa**:
   - **Plan na dziś** — wybór partii mięśni, deterministyczny plan lokalny (sprzęt, poziom, cel, historia) i opcjonalne dopracowanie przez AI z walidacją katalogu ćwiczeń.
@@ -54,10 +55,14 @@ Projekt składa się z dwóch powiązanych części:
   - Krótki kreator: cel (masa/redukcja/utrzymanie), poziom, liczba dni treningowych i dostępny sprzęt.
   - Automatyczny dobór planu treningowego oraz wyliczenie kalorii i makroskładników.
   - Możliwość pominięcia i uzupełnienia konfiguracji później z pulpitu lub strony Postępów.
-- **🏆 Tablica Wyników (Leaderboard)**: Ranking prestiżu z trzema kryteriami i widokiem znajomych.
+- **🏆 Tablica Wyników (Leaderboard)**: Prawdziwe profile z bazy, ranking prestiżu, serii, mięśni i MMR areny, tytuły przy nicku oraz feed ostatnich treningów znajomych.
+- **👥 Gildie**: Tworzenie gildii, kod zaproszenia, członkowie, wspólny cel tygodniowy, ranking gildii i widok aktywności.
+- **🛡️ Ekonomia serwerowa**: Monety i prestiż są chronione triggerem przed bezpośrednią edycją z klienta; wydawanie waliduje RPC, a dzienne dopłaty mają limit.
+- **📊 Telemetria i jakość**: Opcjonalny endpoint `VITE_TELEMETRY_URL`, lokalny bufor zdarzeń, raportowanie błędów, Web Vitals, Playwright E2E, coverage i budżet rozmiaru.
 - **🎨 Spójny ciemny interfejs i nawigacja**:
   - Ciemny motyw **graphite**: grafitowe tło, półprzezroczyste karty z subtelnym rozmyciem i cieniami, stonowane stalowe akcenty (`#9aa3ad`) oraz chłodny błękit i ciepły taupe jako akcenty wtórne. Czerwień wyłącznie dla alertów, błędów i pasków HP.
   - **Nawigacja pływająca**: desktopowy pill-nav u góry i mobilny pasek unoszący się nad dołem ekranu, oba ze szkłem i podświetleniem aktywnej sekcji.
+  - **Odświeżona hierarchia**: skrót „Dzisiaj”, pierścienie kalorii i makro, awatary bohatera, oprawa dywizji areny, sticky panel akcji walki, szkielety ładowania i spójne promienie kart.
   - Responsywny układ: dwukolumnowy pulpit na szerokich ekranach, szerokości stron ograniczone dla czytelności.
   - Samodzielne hostowane fonty Inter i JetBrains Mono, obsługa `prefers-reduced-motion`, widoczny focus i link „Przejdź do treści”.
 - **🌍 Lokalizacja (i18n)**:
@@ -119,6 +124,11 @@ Opcjonalnie ustaw `VITE_APP_URL` (publiczny adres aplikacji), aby link resetują
 VITE_APP_URL=https://twoja-domena.pl
 ```
 
+Opcjonalny endpoint telemetrii (zbiera anonimowe zdarzenia strony, błędy i Web Vitals; bez e-maila i nicku):
+```env
+VITE_TELEMETRY_URL=https://twoj-endpoint.example/events
+```
+
 #### Szablon maila resetu hasła
 Gotowy, responsywny szablon znajduje się w `supabase/email-templates/reset-password.html`.
 
@@ -146,9 +156,12 @@ supabase/migrations/20261211100000_reward_claims.sql
 supabase/migrations/20261211110000_arena_foundation.sql
 supabase/migrations/20261211111000_arena_battles.sql
 supabase/migrations/20261211112000_arena_progression.sql
+supabase/migrations/20261211120000_leaderboard_social.sql
+supabase/migrations/20261211121000_guilds.sql
+supabase/migrations/20261211122000_economy.sql
 ```
 
-Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych oraz serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania). Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
+Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkcję `delete_own_account()`, tabele i limity opcjonalnego asystenta AI, backend wyzwań 1v1, server-side claim ledger dla nagród dziennych, sezonowych i duelowych, serwerową Arenę 2.0 (snapshoty, walki, MMR, sezony, sklep i zadania), prawdziwy ranking i feed znajomych, gildie oraz ekonomię serwerową. Nie usuwają danych istniejących użytkowników (poza świadomym usunięciem własnego konta).
 
 ### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
 
@@ -189,6 +202,9 @@ Arena korzysta z tabel `arena_profiles`, `arena_snapshots`, `arena_battles`, `ar
 - **Nagrody i sklep:** pierwsza wygrana dnia, serie 3/5/10, złoto, prestiż, MMR i kosmetyczne tytuły widoczne przy nicku.
 - **Zadania areny:** wygrane, seria, liczba walk i boss; odbiór przez `arena_claim_quest`.
 - **Dostępność:** tryb ograniczonych animacji, log `aria-live`, liczby HP obok pasków i auto-rozwiązanie walki.
+- **Społeczność:** prawdziwy ranking profili, feed aktywności znajomych, wyszukiwanie graczy, gildie z kodem zaproszenia i wspólnym celem tygodniowym.
+- **Ekonomia:** trigger blokuje bezpośrednią zmianę monet/prestiżu przez klienta; `economy_spend_coins` waliduje zakupy, a `economy_add_coins`/`economy_add_prestige` mają dzienny limit.
+- **Telemetria:** opcjonalny `VITE_TELEMETRY_URL`, lokalny bufor zdarzeń, raport błędów i Web Vitals.
 
 ### 7. Testy i kontrola jakości
 ```bash
@@ -206,7 +222,7 @@ Testy E2E korzystają z Playwright. Publiczne scenariusze działają od razu; sc
 
 ## 📱 Uruchomienie wersji dla Androida
 
-Wszystkie zmiany w kodzie React są w pełni kompatybilne i synchronizowane z wersją mobilną w folderze `fitquest-android/`.
+Główny katalog `src/` jest źródłem prawdy dla wersji webowej. Projekt Android ma własną kopię w `fitquest-android/src`; przed buildem APK zsynchronizuj zmienione pliki źródłowe i style.
 
 ### 1. Zbudowanie plików webowych i synchronizacja Capacitora
 Z poziomu głównego folderu lub `fitquest-android/`:
