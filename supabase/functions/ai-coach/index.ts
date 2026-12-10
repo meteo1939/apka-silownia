@@ -10,6 +10,7 @@ const CORS_HEADERS = {
 const MUSCLES = ["Chest", "Back", "Legs", "Arms", "Core", "Shoulders"] as const;
 const PROMPT_VERSION = Deno.env.get("AI_PROMPT_VERSION") ?? "weekly-v3";
 const PLAN_PROMPT_VERSION = Deno.env.get("AI_PLAN_PROMPT_VERSION") ?? "plan-v1";
+const MEAL_PROMPT_VERSION = Deno.env.get("AI_MEAL_PROMPT_VERSION") ?? "meal-v1";
 const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b";
 // `grok` to tymczasowy fallback dla literówki w nazwie sekretu.
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? Deno.env.get("grok");
@@ -21,8 +22,10 @@ const FORBIDDEN = /(diagnoz|chorob|chorobę|lek\b|gwarantuj|100\s*%|głodówk|st
 
 type Locale = "pl" | "en";
 type Muscle = typeof MUSCLES[number];
-type AiKind = "weekly_review" | "workout_plan";
+type AiKind = "weekly_review" | "workout_plan" | "meal_plan";
 type Equipment = "none" | "dumbbells" | "full_gym";
+type DietPreference = "balanced" | "high_protein" | "vegetarian" | "vegan" | "low_carb";
+type MealSlot = "breakfast" | "lunch" | "dinner" | "snack";
 
 interface CoachContext {
   version: 1;
@@ -61,6 +64,107 @@ interface PlanContext {
   muscleSets: Record<Muscle, number>;
   daysSinceMuscle: Record<Muscle, number | null>;
 }
+
+interface MealContext {
+  version: 1;
+  locale: Locale;
+  goal: "mass" | "cut" | "maintain";
+  preference: DietPreference;
+  remainingCalories: number;
+  remainingProtein: number;
+  remainingCarbs: number;
+  remainingFat: number;
+  mealsToday: number;
+}
+
+interface MealPayloadItem {
+  food: string;
+  grams: number;
+}
+
+interface MealPayloadMeal {
+  name: string;
+  description?: string;
+  slot: MealSlot;
+  items: MealPayloadItem[];
+}
+
+interface MealPayload {
+  title: string;
+  summary: string;
+  meals: MealPayloadMeal[];
+  warning?: string;
+}
+
+interface MealFood {
+  name: string;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+}
+
+/**
+ * Katalog produktów udostępniany modelowi. Nazwy muszą być identyczne z
+ * `src/lib/nutrition/foods.ts` — walidacja odrzuca wszystko spoza listy.
+ */
+const MEAL_FOODS: MealFood[] = [
+  { name: "Chleb żytni", kcal: 259, p: 6.5, c: 48, f: 1.7 },
+  { name: "Chleb pełnoziarnisty", kcal: 247, p: 13, c: 41, f: 3.4 },
+  { name: "Bułka pszenna", kcal: 272, p: 8, c: 55, f: 1.5 },
+  { name: "Ryż biały", kcal: 360, p: 7, c: 80, f: 0.6 },
+  { name: "Ryż brązowy", kcal: 350, p: 7.5, c: 72, f: 2.5 },
+  { name: "Makaron pszenny", kcal: 355, p: 12, c: 72, f: 1.5 },
+  { name: "Kasza gryczana", kcal: 340, p: 12.5, c: 69, f: 2.7 },
+  { name: "Owsianka (płatki)", kcal: 366, p: 13.5, c: 62, f: 7 },
+  { name: "Quinoa gotowana", kcal: 120, p: 4.4, c: 21, f: 1.9 },
+  { name: "Pierś z kurczaka", kcal: 165, p: 31, c: 0, f: 3.6 },
+  { name: "Pierś z indyka", kcal: 135, p: 30, c: 0, f: 1.5 },
+  { name: "Schab wieprzowy", kcal: 174, p: 24, c: 0, f: 8.8 },
+  { name: "Mielone z indyka", kcal: 146, p: 19, c: 0, f: 8 },
+  { name: "Stek wołowy", kcal: 271, p: 26, c: 0, f: 19 },
+  { name: "Łosoś świeży", kcal: 208, p: 20, c: 0, f: 13 },
+  { name: "Tuńczyk w sosie własnym", kcal: 116, p: 26, c: 0, f: 1 },
+  { name: "Krewetki", kcal: 99, p: 24, c: 0.2, f: 0.3 },
+  { name: "Jajko (1 szt. ok. 50g)", kcal: 143, p: 12.5, c: 0.7, f: 9.5 },
+  { name: "Mleko 2%", kcal: 50, p: 3.4, c: 4.7, f: 2 },
+  { name: "Napój owsiany", kcal: 46, p: 0.8, c: 6.7, f: 1.5 },
+  { name: "Twaróg chudy", kcal: 99, p: 19.8, c: 3.5, f: 0.5 },
+  { name: "Twaróg półtłusty", kcal: 133, p: 18.7, c: 3.7, f: 4.7 },
+  { name: "Skyr naturalny", kcal: 65, p: 12, c: 4, f: 0 },
+  { name: "Jogurt grecki", kcal: 115, p: 9, c: 4, f: 7.5 },
+  { name: "Kefir 2%", kcal: 51, p: 3.3, c: 4, f: 1.5 },
+  { name: "Ser żółty", kcal: 356, p: 25, c: 2.2, f: 27 },
+  { name: "Odżywka białkowa", kcal: 380, p: 78, c: 8, f: 6 },
+  { name: "Tofu", kcal: 144, p: 15, c: 3, f: 9 },
+  { name: "Brokuły", kcal: 34, p: 2.8, c: 7, f: 0.4 },
+  { name: "Pomidor", kcal: 18, p: 0.9, c: 3.9, f: 0.2 },
+  { name: "Ogórek", kcal: 15, p: 0.7, c: 3.6, f: 0.1 },
+  { name: "Szpinak", kcal: 23, p: 2.9, c: 3.6, f: 0.4 },
+  { name: "Papryka", kcal: 31, p: 1, c: 6, f: 0.3 },
+  { name: "Marchew", kcal: 41, p: 0.9, c: 9.6, f: 0.2 },
+  { name: "Jabłko", kcal: 52, p: 0.3, c: 14, f: 0.2 },
+  { name: "Banan", kcal: 89, p: 1.1, c: 23, f: 0.3 },
+  { name: "Truskawki", kcal: 32, p: 0.7, c: 7.7, f: 0.3 },
+  { name: "Borówki", kcal: 57, p: 0.7, c: 14, f: 0.3 },
+  { name: "Pomarańcza", kcal: 47, p: 0.9, c: 12, f: 0.1 },
+  { name: "Awokado", kcal: 160, p: 2, c: 9, f: 15 },
+  { name: "Ziemniaki (gotowane)", kcal: 87, p: 1.9, c: 20, f: 0.1 },
+  { name: "Batat", kcal: 86, p: 1.6, c: 20, f: 0.1 },
+  { name: "Soczewica gotowana", kcal: 116, p: 9, c: 20, f: 0.4 },
+  { name: "Ciecierzyca gotowana", kcal: 164, p: 8.9, c: 27, f: 2.6 },
+  { name: "Fasola czerwona gotowana", kcal: 127, p: 8.7, c: 22.8, f: 0.5 },
+  { name: "Oliwa z oliwek", kcal: 884, p: 0, c: 0, f: 100 },
+  { name: "Masło", kcal: 717, p: 0.8, c: 0.7, f: 81 },
+  { name: "Masło orzechowe", kcal: 588, p: 25, c: 20, f: 50 },
+  { name: "Orzechy włoskie", kcal: 654, p: 15, c: 14, f: 65 },
+  { name: "Migdały", kcal: 579, p: 21, c: 22, f: 49 },
+  { name: "Orzechy nerkowca", kcal: 553, p: 18, c: 30, f: 44 },
+  { name: "Siemię lniane", kcal: 534, p: 18, c: 29, f: 42 },
+  { name: "Miód", kcal: 304, p: 0.3, c: 82, f: 0 },
+];
+
+const MEAL_FOOD_BY_NAME = new Map(MEAL_FOODS.map(food => [food.name.toLowerCase(), food]));
 
 interface CoachInsight {
   headline: string;
@@ -241,6 +345,28 @@ function sanitizePlanContext(raw: unknown): PlanContext {
   };
 }
 
+function sanitizeMealContext(raw: unknown): MealContext {
+  if (!raw || typeof raw !== "object") throw new Error("invalid_context");
+  const value = raw as Record<string, unknown>;
+  if (value.version !== 1) throw new Error("invalid_context");
+
+  return {
+    version: 1,
+    locale: oneOf(value.locale, ["pl", "en"] as const, "pl"),
+    goal: oneOf(value.goal, ["mass", "cut", "maintain"] as const, "maintain"),
+    preference: oneOf(
+      value.preference,
+      ["balanced", "high_protein", "vegetarian", "vegan", "low_carb"] as const,
+      "balanced",
+    ),
+    remainingCalories: integerIn(value.remainingCalories, 0, 5000),
+    remainingProtein: integerIn(value.remainingProtein, 0, 500),
+    remainingCarbs: integerIn(value.remainingCarbs, 0, 800),
+    remainingFat: integerIn(value.remainingFat, 0, 300),
+    mealsToday: integerIn(value.mealsToday, 0, 10),
+  };
+}
+
 function catalogFor(equipment: Equipment) {
   const maxRank = EQUIPMENT_RANK[equipment];
   return EXERCISE_CATALOG.filter(exercise => EQUIPMENT_RANK[exercise.equipment] <= maxRank);
@@ -378,6 +504,76 @@ function parsePlanJson(text: string, context: PlanContext): PlanPayload | null {
   return { title, summary, exercises, warning };
 }
 
+function parseMealJson(text: string): MealPayload | null {
+  const cleaned = text.trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object") return null;
+
+  const value = raw as Record<string, unknown>;
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+  const warning = typeof value.warning === "string" ? value.warning.trim() : undefined;
+  if (title.length < 1 || title.length > 90) return null;
+  if (summary.length < 1 || summary.length > 300) return null;
+  if (warning !== undefined && (warning.length < 1 || warning.length > 240)) return null;
+  if (!Array.isArray(value.meals) || value.meals.length < 1 || value.meals.length > 3) return null;
+
+  const meals: MealPayloadMeal[] = [];
+  for (const entry of value.meals) {
+    if (!entry || typeof entry !== "object") continue;
+    const meal = entry as Record<string, unknown>;
+    const name = typeof meal.name === "string" ? meal.name.trim() : "";
+    if (name.length < 2 || name.length > 80) continue;
+
+    const description = typeof meal.description === "string" ? meal.description.trim() : undefined;
+    if (description !== undefined && description.length > 200) continue;
+
+    const slot = oneOf(meal.slot, ["breakfast", "lunch", "dinner", "snack"] as const, "snack");
+    if (!Array.isArray(meal.items) || meal.items.length < 1 || meal.items.length > 6) continue;
+
+    const seen = new Set<string>();
+    const items: MealPayloadItem[] = [];
+    let calories = 0;
+
+    for (const itemRaw of meal.items) {
+      if (!itemRaw || typeof itemRaw !== "object") continue;
+      const item = itemRaw as Record<string, unknown>;
+      const foodName = typeof item.food === "string" ? item.food.trim() : "";
+      const food = MEAL_FOOD_BY_NAME.get(foodName.toLowerCase());
+      if (!food || seen.has(food.name)) continue;
+
+      const grams = strictInt(item.grams, 5, 400);
+      if (grams === null) continue;
+
+      seen.add(food.name);
+      items.push({ food: food.name, grams });
+      calories += (food.kcal * grams) / 100;
+    }
+
+    if (items.length === 0) continue;
+    if (calories < 150 || calories > 1200) continue;
+    meals.push({ name, description, slot, items });
+  }
+
+  if (meals.length === 0) return null;
+  const textToCheck = [title, summary, ...meals.flatMap(meal => [meal.name, meal.description ?? ""])].join(" ");
+  if (FORBIDDEN.test(textToCheck)) return null;
+
+  return { title, summary, meals, warning };
+}
+
 function systemPromptWeekly(locale: Locale): string {
   const language = locale === "en" ? "English" : "Polish";
   const warning = locale === "en" ? "not medical advice" : "to nie jest porada medyczna";
@@ -413,9 +609,32 @@ function systemPromptPlan(locale: Locale): string {
   ].join(" ");
 }
 
-function userPayload(kind: AiKind, context: CoachContext | PlanContext): string {
+function systemPromptMeals(locale: Locale): string {
+  const language = locale === "en" ? "English" : "Polish";
+  const warning = locale === "en" ? "not medical advice" : "to nie jest porada medyczna";
+  return [
+    "You are the meal assistant in FitQuest. You are not a doctor or dietitian.",
+    "Suggest 2 alternative meals for the user's next meal, based only on the supplied JSON context and food catalog.",
+    "Use ONLY exact food names from the supplied catalog. Never invent foods.",
+    "Respect context.preference (balanced, high_protein, vegetarian, vegan, low_carb) and context.remaining* numbers.",
+    "Each meal should have 1-5 items, portions 20-300 g, and roughly 300-800 kcal unless remainingCalories is lower.",
+    "Prefer meals that help close the remaining protein gap without exceeding remaining calories by much.",
+    "Do not diagnose, do not promise results, do not recommend extreme diets or supplements beyond normal food.",
+    `Answer in ${language}.`,
+    "Return only JSON with exactly these keys:",
+    `{"title":"short title","summary":"1-2 sentences","meals":[{"name":"meal name","description":"1 sentence","slot":"breakfast|lunch|dinner|snack","items":[{"food":"exact catalog name","grams":150}]}],"warning":"${warning}"}`,
+  ].join(" ");
+}
+
+function userPayload(
+  kind: AiKind,
+  context: CoachContext | PlanContext | MealContext,
+): string {
   if (kind === "weekly_review") {
     return JSON.stringify({ kind, context });
+  }
+  if (kind === "meal_plan") {
+    return JSON.stringify({ kind, context, catalog: MEAL_FOODS });
   }
   return JSON.stringify({
     kind,
@@ -426,7 +645,7 @@ function userPayload(kind: AiKind, context: CoachContext | PlanContext): string 
 
 async function callGroq(
   kind: AiKind,
-  context: CoachContext | PlanContext,
+  context: CoachContext | PlanContext | MealContext,
 ): Promise<string | null> {
   const apiKey = GROQ_API_KEY;
   if (!apiKey) {
@@ -439,10 +658,12 @@ async function callGroq(
   // pustą generację, druga próba idzie bez response_format, a parser i tak
   // wyciąga JSON z odpowiedzi.
   let jsonMode = true;
-  const maxTokens = kind === "weekly_review" ? 1200 : 1100;
+  const maxTokens = kind === "weekly_review" ? 1200 : kind === "meal_plan" ? 2000 : 1100;
   const system = kind === "weekly_review"
     ? systemPromptWeekly(context.locale)
-    : systemPromptPlan(context.locale);
+    : kind === "workout_plan"
+      ? systemPromptPlan(context.locale)
+      : systemPromptMeals(context.locale);
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const body: Record<string, unknown> = {
@@ -493,7 +714,7 @@ async function callGroq(
 
 async function callCloudflare(
   kind: AiKind,
-  context: CoachContext | PlanContext,
+  context: CoachContext | PlanContext | MealContext,
 ): Promise<string | null> {
   const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
   const apiToken = Deno.env.get("CLOUDFLARE_API_TOKEN");
@@ -501,7 +722,9 @@ async function callCloudflare(
 
   const system = kind === "weekly_review"
     ? systemPromptWeekly(context.locale)
-    : systemPromptPlan(context.locale);
+    : kind === "workout_plan"
+      ? systemPromptPlan(context.locale)
+      : systemPromptMeals(context.locale);
 
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CLOUDFLARE_MODEL}`,
@@ -599,12 +822,13 @@ Deno.serve(async (request: Request) => {
   }
 
   const kind = body.kind;
-  if (kind !== "weekly_review" && kind !== "workout_plan") {
+  if (kind !== "weekly_review" && kind !== "workout_plan" && kind !== "meal_plan") {
     return json({ error: "unsupported_kind" }, 400);
   }
 
   let weeklyContext: CoachContext | null = null;
   let planContext: PlanContext | null = null;
+  let mealContext: MealContext | null = null;
   let periodKey = "";
   let contextHash = "";
 
@@ -613,8 +837,10 @@ Deno.serve(async (request: Request) => {
       weeklyContext = sanitizeContext(body.context);
       periodKey = isoWeekKey(todayKey());
       contextHash = await sha256(JSON.stringify({ promptVersion: PROMPT_VERSION, context: weeklyContext }));
-    } else {
+    } else if (kind === "workout_plan") {
       planContext = sanitizePlanContext(body.context);
+    } else {
+      mealContext = sanitizeMealContext(body.context);
     }
   } catch {
     return json({ error: "invalid_context" }, 400);
@@ -784,6 +1010,59 @@ Deno.serve(async (request: Request) => {
       latency_ms: Date.now() - started,
       exercises: plan.exercises.length,
       muscles: planContext.muscles.length,
+    }));
+
+    return json({
+      plan: { ...plan, source: "llm" },
+      cached: false,
+      remaining: Math.max(0, remainingBefore - 1),
+      model: modelUsed,
+    });
+  }
+
+  if (kind === "meal_plan" && mealContext) {
+    let plan: MealPayload | null = null;
+    let modelUsed = "";
+
+    try {
+      const content = await callGroq("meal_plan", mealContext);
+      if (content) {
+        plan = parseMealJson(content);
+        if (plan) modelUsed = GROQ_MODEL;
+      }
+    } catch (error) {
+      console.warn("ai_coach_meal groq_failed", error instanceof Error ? error.message : "unknown");
+    }
+
+    if (!plan) {
+      try {
+        const content = await callCloudflare("meal_plan", mealContext);
+        if (content) {
+          plan = parseMealJson(content);
+          if (plan) modelUsed = CLOUDFLARE_MODEL;
+        }
+      } catch (error) {
+        console.warn("ai_coach_meal cloudflare_failed", error instanceof Error ? error.message : "unknown");
+      }
+    }
+
+    if (!plan) {
+      console.log(JSON.stringify({
+        event: "ai_coach_meal",
+        status: "provider_unavailable",
+        prompt_version: MEAL_PROMPT_VERSION,
+        latency_ms: Date.now() - started,
+      }));
+      return json({ error: "provider_unavailable", remaining: Math.max(0, remainingBefore - 1) }, 502);
+    }
+
+    console.log(JSON.stringify({
+      event: "ai_coach_meal",
+      status: "ok",
+      model: modelUsed,
+      prompt_version: MEAL_PROMPT_VERSION,
+      latency_ms: Date.now() - started,
+      meals: plan.meals.length,
     }));
 
     return json({

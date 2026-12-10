@@ -946,7 +946,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
   },
 
-  logMeal: async (name, calories, macros) => {
+  logMeal: (name, calories, macros) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
@@ -1002,9 +1002,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         } : null
       }));
     }
-  },
+  }),
 
-  removeMeal: async (id, calories) => {
+  removeMeal: (id, calories) => enqueueEconomy(async () => {
     const { user } = get();
     if (!user) return;
 
@@ -1012,7 +1012,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (deleteError) {
       console.error('Nie udało się usunąć posiłku:', deleteError);
     }
-    const newCalories = Math.max(0, (user.consumedCalories || 0) - calories);
+    const remainingMeals = (user.meals || []).filter(meal => meal.id !== id);
+    const newCalories = remainingMeals.length > 0 || (user.meals || []).length > 0
+      ? remainingMeals.reduce((sum, meal) => sum + (meal.calories || 0), 0)
+      : Math.max(0, (user.consumedCalories || 0) - calories);
     const { error: profileError } = await supabase.from('profiles').update({
       consumed_calories: newCalories,
       updated_at: new Date().toISOString()
@@ -1025,10 +1028,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       user: state.user ? {
         ...state.user,
         consumedCalories: newCalories,
-        meals: (state.user.meals || []).filter(m => m.id !== id)
+        meals: remainingMeals
       } : null
     }));
-  },
+  }),
 
   addFriend: (username) => {
     const { user } = get();

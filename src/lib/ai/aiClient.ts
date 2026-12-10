@@ -2,6 +2,8 @@ import { supabase } from '../supabaseClient';
 import { EXERCISE_DB } from '../exercises';
 import type { CoachContext, CoachInsight } from '../coach/types';
 import type { PlanExercise, PlanRequestContext, WorkoutPlanSuggestion } from '../coach/planTypes';
+import type { MealPlanSuggestion, MealRequestContext } from '../diet/types';
+import { parseMealPlanPayload } from '../diet/mealPlanValidation';
 
 const TIMEOUT_MS = 15_000;
 const PLAN_TIMEOUT_MS = 20_000;
@@ -230,6 +232,72 @@ export const requestWorkoutPlan = async (context: PlanRequestContext): Promise<P
     if (!data || typeof data !== 'object') return { ok: false, reason: 'invalid' };
     const payload = data as Record<string, unknown>;
     const plan = parsePlan(payload.plan, context);
+    if (!plan) return { ok: false, reason: 'invalid' };
+
+    return {
+      ok: true,
+      plan,
+      remaining: typeof payload.remaining === 'number' ? payload.remaining : undefined,
+    };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+};
+
+export type MealAiResult =
+  | {
+      ok: true;
+      plan: MealPlanSuggestion;
+      remaining?: number;
+    }
+  | {
+      ok: false;
+      reason: CoachAiFailure;
+      remaining?: number;
+    };
+
+const invokeMealWithTimeout = async (
+  context: MealRequestContext
+): Promise<{ data: unknown; error: unknown }> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('AI meal request timed out')), PLAN_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      supabase.functions.invoke('ai-coach', {
+        body: {
+          kind: 'meal_plan',
+          context,
+          force: false,
+        },
+      }),
+      timeout,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+export const requestMealPlan = async (context: MealRequestContext): Promise<MealAiResult> => {
+  try {
+    const { data, error } = await invokeMealWithTimeout(context);
+
+    if (error) {
+      const status = readErrorStatus(error);
+      const body = await readErrorBody(error);
+      const remaining = typeof body?.remaining === 'number' ? body.remaining : undefined;
+
+      if (status === 403) return { ok: false, reason: 'consent', remaining };
+      if (status === 429) return { ok: false, reason: 'quota', remaining: remaining ?? 0 };
+      if (status === 400) return { ok: false, reason: 'invalid', remaining };
+      return { ok: false, reason: 'unavailable', remaining };
+    }
+
+    if (!data || typeof data !== 'object') return { ok: false, reason: 'invalid' };
+    const payload = data as Record<string, unknown>;
+    const plan = parseMealPlanPayload(payload.plan, context.locale);
     if (!plan) return { ok: false, reason: 'invalid' };
 
     return {

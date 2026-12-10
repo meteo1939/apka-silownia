@@ -28,6 +28,9 @@ Projekt składa się z dwóch powiązanych części:
   - Zakup losowego ekwipunku o zróżnicowanej rzadkości (Common, Rare, Epic, Legendary).
   - W pełni animowany proces otwierania skrzyń – 1.5-sekundowa sekwencja drżenia i pulsowania prezentu 🎁 przed ukazaniem wylosowanego przedmiotu.
 - **🍎 Tracker Kalorii i Makroskładników**:
+  - **Asystent diety** — lokalny generator posiłków dopasowany do brakujących kalorii, białka, węglowodanów i tłuszczu, z preferencjami (zrównoważona, wysokobiałkowa, wegetariańska, wegańska, niskowęglowodanowa).
+  - **Liczenie makro z opisu** — np. „pierś z kurczaka 200 g, ryż biały 100 g, oliwa 10 g” daje kalorie i makro bez ręcznego wpisywania; parser rozumie gramy, sztuki, kromki, łyżki i szklanki.
+  - **Opcjonalne AI** — model wybiera produkty wyłącznie z katalogu aplikacji, a makro jest przeliczane lokalnie; przy błędzie lub limicie zostają propozycje lokalne.
   - Automatyczne wyliczanie zapotrzebowania na Białko (2g/kg), Tłuszcze (1g/kg) i Węglowodany.
   - Cele kalorii i makro pobierane z onboardingu (o ile został ukończony).
   - Wyszukiwarka produktów oraz kreator dodawania własnych posiłków.
@@ -132,7 +135,7 @@ Migracje dodają kolumnę `details`, indeksy, polityki RLS, kolumny makro, funkc
 
 ### 5. Opcjonalny asystent AI (plan darmowy, bez ryzyka naliczeń)
 
-Karta **Trener AI** na pulpicie działa od razu w trybie lokalnym: silnik reguł liczy analizę z danych w aplikacji, bez internetu, bez klucza i bez wysyłania czegokolwiek. Warstwa LLM jest opcjonalna i wymaga świadomej zgody użytkownika.
+Karta **Trener AI** na pulpicie działa od razu w trybie lokalnym: silnik reguł liczy analizę z danych w aplikacji, bez internetu, bez klucza i bez wysyłania czegokolwiek. Warstwa LLM jest opcjonalna i wymaga świadomej zgody użytkownika. Ten sam mechanizm obsługuje **plan treningowy** na wybrane partie oraz **asystenta diety** na stronie Kalorii (`kind: weekly_review | workout_plan | meal_plan`).
 
 **Co jest potrzebne, aby włączyć LLM:**
 
@@ -143,18 +146,18 @@ Karta **Trener AI** na pulpicie działa od razu w trybie lokalnym: silnik reguł
 
 Edge Function `ai-coach` jest już wdrożona z `verify_jwt: true`. Bez sekretu `GROQ_API_KEY` aplikacja nadal działa: po zgodzie użytkownika funkcja zwraca `provider_unavailable`, a klient pokazuje wynik lokalny.
 
-Konfiguracja została sprawdzona end-to-end: model zwraca polską analizę, drugie identyczne wywołanie trafia do cache, a czwarta analiza danego dnia kończy się `429` i powrotem do silnika lokalnego.
+Konfiguracja została sprawdzona end-to-end: model zwraca polską analizę, drugie identyczne wywołanie analizy tygodnia trafia do cache, a czwarte zapytanie danego dnia kończy się `429` i powrotem do silnika lokalnego. Plany treningowe i posiłki nie są cache'owane — każde zapytanie zużywa jeden limit.
 
 **Dlaczego to nie generuje kosztów po przekroczeniu limitu:**
 
 - dostawcy są używani wyłącznie w planie darmowym, bez metody płatności i bez włączonego billingu,
 - po wyczerpaniu limitu Groq/Cloudflare zwracają błąd (np. HTTP 429), a nie fakturę,
-- dodatkowo działa twarda kwota: 3 analizy na użytkownika dziennie, 60 dziennie globalnie i cache na 7 dni,
+- dodatkowo działa twarda kwota: 3 zapytania AI na użytkownika dziennie (analiza, plan treningu lub posiłki — wspólny licznik), 60 dziennie globalnie i cache analizy tygodnia na 7 dni,
 - przy błędzie, braku internetu lub braku klucza aplikacja wraca do lokalnego silnika reguł.
 
 Free tier nie daje gwarancji SLA, a limity dostawców mogą się zmienić. Jeśli kiedykolwiek dodasz kartę lub włączysz billing u dostawcy, naliczenia staną się możliwe — dlatego tego nie robimy.
 
-**Prywatność:** do modelu trafiają tylko zagregowane liczby (treningi, serie, objętość, masa, kalorie, białko, BMI). Bez e-maila, nazwy użytkownika, notatek i nazw posiłków. AI jest domyślnie wyłączone i wymaga zapisanej zgody (`ai_consent_at`).
+**Prywatność:** do modelu trafiają tylko zagregowane liczby (treningi, serie, objętość, masa, kalorie, białko, BMI, pozostałe makro i preferencja diety). Bez e-maila, nazwy użytkownika, notatek, nazw posiłków ani danych kontaktowych. AI jest domyślnie wyłączone i wymaga zapisanej zgody (`ai_consent_at`).
 
 ### 6. Grywalizacja i stan gry
 Wyzwania tygodnia, przepustka sezonowa, bonus dzienny, tarcze serii i wyzwania znajomych zapisują się w `user_metadata` (z lokalnym cache i synchronizacją), więc nie wymagają nowych tabel ani migracji. Postęp liczy się z istniejącej tabeli `workouts`, a nowe osiągnięcia korzystają z tabeli `achievements`. Ekwipunek zwiększa EXP i szansę na łup bez zmiany schematu.
