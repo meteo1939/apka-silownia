@@ -468,8 +468,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       const equippedRow = equippedRes.data as EquippedItemsRow | null;
       const mealRows = (mealsRes.data ?? []) as MealRow[];
 
-      // Map inventory items
-      const inventoryItems: Item[] = inventoryRows.map(row => ({
+      // Map inventory items. Equipped rows stay in the DB, but the backpack
+      // should only show items that are not currently worn.
+      const allInventoryItems: Item[] = inventoryRows.map(row => ({
         id: row.id,
         name: row.name,
         type: row.type,
@@ -492,6 +493,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         armor: mapItem(equippedArmor),
         accessory: mapItem(equippedAccessory),
       };
+      const equippedIds = new Set(
+        [equippedRow?.weapon_id, equippedRow?.armor_id, equippedRow?.accessory_id]
+          .filter((id): id is string => Boolean(id))
+      );
+      const inventoryItems = allInventoryItems.filter(item => !equippedIds.has(item.id));
 
       const achievements = Array.from(new Set(achievementRows.map(a => a.achievement_id)));
       const pendingMealOps = getPendingMealOps(userId);
