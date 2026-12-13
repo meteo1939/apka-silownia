@@ -4,7 +4,7 @@ import { Navigation } from '../components/Navigation';
 import { MealSuggestCard } from '../components/MealSuggestCard';
 import { MealWeekCard } from '../components/MealWeekCard';
 import { useTranslation } from '../lib/translations';
-import { goalLabelKey } from '../lib/onboarding';
+import type { WorkoutGoal } from '../lib/workoutStorage';
 import { mealMacros } from '../lib/nutrition';
 import { FOODS } from '../lib/nutrition/foods';
 import { getConsumedMacros, getDietTargets } from '../lib/diet/targets';
@@ -14,6 +14,12 @@ import { WaterTracker } from '../components/WaterTracker';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 
 const INGREDIENTS = FOODS;
+
+const GOAL_OPTIONS: { id: WorkoutGoal; labelKey: string }[] = [
+  { id: 'mass', labelKey: 'onboarding.goalMass' },
+  { id: 'maintain', labelKey: 'onboarding.goalMaintain' },
+  { id: 'cut', labelKey: 'onboarding.goalCut' },
+];
 
 const translateIngredientName = (name: string, lang: string): string => {
   if (lang === 'pl') return name;
@@ -33,6 +39,7 @@ export const Calories = () => {
   const logMeal = useAuthStore(state => state.logMeal);
   const removeMeal = useAuthStore(state => state.removeMeal);
   const onboarding = useAuthStore(state => state.onboarding);
+  const setGoal = useAuthStore(state => state.setGoal);
   
   const [customName, setCustomName] = useState('');
   const [customCalories, setCustomCalories] = useState('');
@@ -144,9 +151,19 @@ export const Calories = () => {
           </div>
           {onboarding && (
             <div className="nutrition-chips">
-              <span className="meta-chip meta-chip-accent">
-                {t(goalLabelKey(onboarding.goal))}
-              </span>
+              <div className="goal-switch" role="group" aria-label={lang === 'pl' ? 'Cel' : 'Goal'}>
+                {GOAL_OPTIONS.map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={onboarding.goal === option.id ? 'is-active' : undefined}
+                    aria-pressed={onboarding.goal === option.id}
+                    onClick={() => void setGoal(option.id)}
+                  >
+                    {t(option.labelKey)}
+                  </button>
+                ))}
+              </div>
               <span className="meta-chip">
                 {t(`workout.plans.${onboarding.planId}.name`, onboarding.planId)}
               </span>

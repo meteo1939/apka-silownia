@@ -15730,3 +15730,37 @@ body {
     width: 100%;
   }
 }
+
+/* Diet goal switch: mass / maintain / cut */
+.goal-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.goal-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.goal-switch button:hover {
+  color: var(--text-primary);
+}
+
+.goal-switch button.is-active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}

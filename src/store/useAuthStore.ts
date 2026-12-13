@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '../lib/supabaseClient';
 import { calculateBMR, parseMacros, type Macros } from '../lib/nutrition';
+import { calculateTargets, recommendPlanId } from '../lib/onboarding';
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   normalizeDashboardLayout,
@@ -17,6 +18,7 @@ import {
   toDateKey,
   type BodyWeightEntry,
   type OnboardingData,
+  type WorkoutGoal,
   type WorkoutLog,
 } from '../lib/workoutStorage';
 import {
@@ -211,6 +213,7 @@ interface AuthState {
   saveWorkout: (workout: WorkoutLog) => Promise<WorkoutLog>;
   deleteWorkout: (workoutId: string) => Promise<void>;
   saveOnboarding: (data: OnboardingData) => Promise<void>;
+  setGoal: (goal: WorkoutGoal) => Promise<void>;
   addBodyWeight: (weight: number, date?: string) => Promise<void>;
   saveDashboardLayout: (layout: DashboardLayout) => Promise<void>;
   initSession: () => Promise<void>;
@@ -666,6 +669,34 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       : [{ date: toDateKey(new Date()), weight: user.weight || 70 }];
     set({ bodyWeightLog: weights });
     await saveUserMeta(user.id, { onboarding: data, body_weight_log: weights });
+  },
+
+  setGoal: async (goal) => {
+    const { user, onboarding } = get();
+    if (!user) return;
+
+    const base: OnboardingData = onboarding ?? {
+      goal,
+      level: 'beginner',
+      daysPerWeek: 3,
+      equipment: 'full_gym',
+      planId: recommendPlanId('beginner', 'full_gym', 3),
+      targetCalories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      completedAt: new Date().toISOString(),
+    };
+    const targets = calculateTargets(user.weight || 70, user.height || 175, goal, base.daysPerWeek);
+
+    await get().saveOnboarding({
+      ...base,
+      goal,
+      targetCalories: targets.targetCalories,
+      protein: targets.protein,
+      carbs: targets.carbs,
+      fat: targets.fat,
+    });
   },
 
   saveDashboardLayout: async (layout) => {
