@@ -4,6 +4,7 @@ import { buildLocalMealSuggestions } from './mealPlanner';
 import { estimateMealFromText } from './mealParser';
 import { parseMealPlanPayload } from './mealPlanValidation';
 import { getConsumedMacros, getDietTargets, getRemainingDiet } from './targets';
+import { calculateTargets } from '../onboarding';
 import type { DietTargets } from './types';
 
 const targets: DietTargets = { calories: 2800, protein: 160, carbs: 350, fat: 80 };
@@ -23,20 +24,36 @@ describe('food catalog', () => {
 });
 
 describe('diet targets', () => {
-  it('prefers onboarding targets', () => {
-    const result = getDietTargets(78, 180, {
-      goal: 'mass',
-      level: 'intermediate',
-      daysPerWeek: 3,
-      equipment: 'full_gym',
-      planId: 'ppl',
-      targetCalories: 3000,
-      protein: 180,
-      carbs: 360,
-      fat: 90,
-      completedAt: '2026-12-01',
+  const onboarding = {
+    goal: 'mass' as const,
+    level: 'intermediate' as const,
+    daysPerWeek: 3,
+    equipment: 'full_gym' as const,
+    planId: 'ppl',
+    targetCalories: 3000,
+    protein: 180,
+    carbs: 360,
+    fat: 90,
+    completedAt: '2026-12-01',
+  };
+
+  it('recalculates targets from current body data and onboarding goal', () => {
+    const result = getDietTargets(78, 180, onboarding);
+    const expected = calculateTargets(78, 180, 'mass', 3);
+    expect(result).toEqual({
+      calories: expected.targetCalories,
+      protein: expected.protein,
+      carbs: expected.carbs,
+      fat: expected.fat,
     });
-    expect(result).toEqual({ calories: 3000, protein: 180, carbs: 360, fat: 90 });
+  });
+
+  it('changes calorie and protein targets when weight changes', () => {
+    const before = getDietTargets(78, 180, onboarding);
+    const after = getDietTargets(88, 180, onboarding);
+    expect(after.calories).toBeGreaterThan(before.calories);
+    expect(after.protein).toBeGreaterThan(before.protein);
+    expect(after.calories).not.toBe(onboarding.targetCalories);
   });
 
   it('computes leftovers from consumed meals', () => {

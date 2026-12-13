@@ -13,6 +13,7 @@ import { TodayOverview } from '../components/TodayOverview';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toastContext';
 import { buildCoachContext, coachLocaleFromLanguage } from '../lib/coach/context';
+import { calculateBMR } from '../lib/nutrition';
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   getSectionOrder,
@@ -818,7 +819,7 @@ export const Dashboard = () => {
           const h = user.height || 175;
           const bmi = w / ((h / 100) ** 2);
           const bmiRounded = Math.round(bmi * 10) / 10;
-          const ppm = Math.round(10 * w + 6.25 * h - 5 * 25 + 5); // Mifflin-St Jeor (wiek 25)
+          const ppm = Math.round(calculateBMR(w, h));
           const tdee = Math.round(ppm * 1.55); // umiarkowana aktywność
           const bmiLabel = bmi < 18.5 ? t('dashboard.underweight') : bmi < 25 ? t('dashboard.normal') : bmi < 30 ? t('dashboard.overweight') : t('dashboard.obese');
           return (

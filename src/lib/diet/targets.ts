@@ -1,11 +1,13 @@
 import { calculateBMR } from '../nutrition';
 import { addMacros, mealMacros, roundMacros, type Macros } from '../nutrition';
+import { calculateTargets } from '../onboarding';
 import type { OnboardingData } from '../workoutStorage';
 import type { DietTargets, RemainingDiet } from './types';
 
 /**
- * Cele dnia: wartości z onboardingu mają pierwszeństwo, a bez onboardingu
- * liczymy je z masy ciała i TDEE (tak samo jak strona Diety).
+ * Cele dnia są liczone z aktualnej masy ciała i wzrostu oraz celu i liczby
+ * dni treningowych z onboardingu. Dzięki temu zmiana wagi od razu zmienia
+ * zapotrzebowanie kaloryczne i makroskładniki.
  */
 export const getDietTargets = (
   weight: number | undefined,
@@ -16,10 +18,16 @@ export const getDietTargets = (
   const safeHeight = Number.isFinite(height) && (height || 0) > 0 ? Number(height) : 175;
   const bmr = calculateBMR(safeWeight, safeHeight);
   const fallbackCalories = Math.round(bmr * 1.55);
-  const calories = onboarding?.targetCalories || fallbackCalories;
-  const protein = onboarding?.protein || Math.round(safeWeight * 2);
-  const fat = onboarding?.fat || Math.round(safeWeight * 1);
-  const carbs = onboarding?.carbs || Math.max(0, Math.round((calories - protein * 4 - fat * 9) / 4));
+
+  const calculated = onboarding
+    ? calculateTargets(safeWeight, safeHeight, onboarding.goal, onboarding.daysPerWeek)
+    : null;
+
+  const calories = calculated?.targetCalories ?? fallbackCalories;
+  const protein = calculated?.protein ?? Math.round(safeWeight * 2);
+  const fat = calculated?.fat ?? Math.round(safeWeight * 1);
+  const carbs = calculated?.carbs
+    ?? Math.max(0, Math.round((calories - protein * 4 - fat * 9) / 4));
 
   return { calories, protein, carbs, fat };
 };

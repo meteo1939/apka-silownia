@@ -1,4 +1,5 @@
 import { parseMacros } from '../nutrition';
+import { calculateTargets } from '../onboarding';
 import type { OnboardingData, WorkoutLog } from '../workoutStorage';
 import {
   COACH_MUSCLES,
@@ -138,6 +139,9 @@ export const buildCoachContext = ({
   const prCount7d = weekWorkouts.reduce((sum, workout) => sum + (workout.prs?.length ?? 0), 0);
   const height = user.height > 0 ? user.height : 175;
   const bmi = Math.round((currentWeight / ((height / 100) ** 2)) * 10) / 10;
+  const calculatedTargets = onboarding
+    ? calculateTargets(currentWeight, height, onboarding.goal, onboarding.daysPerWeek)
+    : null;
 
   return {
     version: 1,
@@ -147,8 +151,8 @@ export const buildCoachContext = ({
     level: onboarding?.level ?? 'beginner',
     equipment: onboarding?.equipment ?? 'full_gym',
     daysPerWeek: Math.min(7, Math.max(1, onboarding?.daysPerWeek ?? 3)),
-    targetCalories: onboarding?.targetCalories ?? 2200,
-    targetProtein: onboarding?.protein ?? 140,
+    targetCalories: calculatedTargets?.targetCalories ?? 2200,
+    targetProtein: calculatedTargets?.protein ?? 140,
     weightKg: Math.round(currentWeight * 10) / 10,
     heightCm: height,
     bmi,
