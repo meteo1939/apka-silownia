@@ -470,8 +470,22 @@ notes = [
     'Zbudowana wersja przechodzi wszystkie założone sprawdzenia: 103 testy, build w 10,01 sekundy, 300,6 kilobajta zasobów gzip i 65 pozycji w precache PWA. Z perspektywy użytkownika działają konto, onboarding, reset hasła i usunięcie konta, trening z planem tygodnia, tryb offline i rekordy, pełna dieta z listą zakupów, skanerem EAN i zmianą celu oraz Arena 2.0, ranking i gildie. Dostępna jest też instalowalna PWA z banerem aktualizacji i zbudowany debug APK dla Androida.',
     'Podsumowując, cel pracy został osiągnięty: FitQuest łączy trening, dietę i grywalizację w jedną spójną aplikację webowo-mobilną z bezpiecznym backendem. Realny wysiłek przekłada się na rozwój postaci i rywalizację, a web, PWA i Android korzystają z tego samego modelu danych. W dalszym rozwoju planuję powiadomienia push po stronie serwera, testy na fizycznych urządzeniach Android oraz rozbudowę katalogów ćwiczeń, produktów i sezonów. Dziękuję za uwagę i zapraszam do pytań.',
 ]
-for slide, note in zip(prs.slides, notes):
-    slide.notes_slide.notes_text_frame.text = note
+for idx, (slide, note) in enumerate(zip(prs.slides, notes), 1):
+    tf = slide.notes_slide.notes_text_frame
+    tf.clear()
+    p0 = tf.paragraphs[0]
+    r0 = p0.add_run()
+    r0.text = f"SLAJD {idx}/12 \u2014 NOTATKI PRELEGENTA"
+    r0.font.name = "Calibri"
+    r0.font.size = Pt(12)
+    r0.font.bold = True
+    r0.font.color.rgb = RGBColor(0x1F, 0x3A, 0x5F)
+    p1 = tf.add_paragraph()
+    r1 = p1.add_run()
+    r1.text = note
+    r1.font.name = "Calibri"
+    r1.font.size = Pt(14)
+    r1.font.color.rgb = RGBColor(0x1F, 0x1F, 0x1F)
 
 prs.core_properties.title = "FitQuest — prezentacja projektu inżynierskiego"
 prs.core_properties.subject = "Trening siłowy, dieta i grywalizacja RPG w aplikacji webowo-mobilnej"
