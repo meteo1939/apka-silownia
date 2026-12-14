@@ -151,7 +151,6 @@ def add_header(slide, eyebrow, title, n, title_size=29):
     add_text(slide, eyebrow.upper(), 0.55, 0.48, 8.8, 0.22, 9, MUTED, True)
     add_text(slide, title, 0.55, 0.78, 12.2, 0.9, title_size, TEXT, True, FONT_SEMI, line=0.95)
     add_line(slide, 0.55, 1.72, 12.78, 1.72, BORDER, 0.75)
-    add_footer(slide, n)
 
 
 def add_card_title(slide, title, x, y, w, size=15):
@@ -172,28 +171,28 @@ def add_arrow(slide, x, y, w=0.34, h=0.28, color=BORDER):
 # ---------------------------------------------------------------- SLIDE 1
 s = prs.slides.add_slide(BLANK)
 add_bg(s)
-# subtle top glow line
 add_rect(s, 0, 0, 13.333, 0.06, fill=RGBColor(0x2A, 0x30, 0x36), line=None, shape=MSO_SHAPE.RECTANGLE)
 
-add_text(s, "PROJEKT INŻYNIERSKI  •  2026", 0.7, 0.85, 6.0, 0.25, 10, MUTED, True)
-add_text(s, "FitQuest", 0.7, 1.15, 6.2, 1.0, 54, TEXT, True, FONT_SEMI, line=0.9)
-add_text(s, "Trening siłowy, dieta i grywalizacja RPG\nw jednej aplikacji webowo-mobilnej", 0.7, 2.35, 5.7, 1.35, 20, ACCENT, False, FONT, line=1.2)
-add_text(s, "Dziennik treningu, kontrola żywienia i rozwój postaci połączone w spójną pętlę: realny wysiłek → postęp → nagroda. Aplikacja działa w przeglądarce jako PWA oraz na Androidzie.", 0.7, 3.95, 5.5, 1.1, 12.5, MUTED, line=1.3)
-
-chips = [("React 19", 0.70, 1.12), ("TypeScript", 1.95, 1.25), ("Supabase", 3.33, 1.25), ("PWA", 4.72, 0.82), ("Capacitor", 5.68, 1.14)]
-for text, x, w in chips:
-    add_chip(s, text, x, 5.45, w, 0.34, SURFACE2, TEXT, 9)
+add_text(s, "PRACA INŻYNIERSKA  •  2026", 0.7, 0.62, 6.0, 0.25, 10, MUTED, True)
+add_text(s, "Projekt systemu wspomagającego\ntrening siłowy z wykorzystaniem\nmechanizmów grywalizacji", 0.7, 1.02, 6.2, 2.2, 27, TEXT, True, FONT_SEMI, line=1.0)
+add_text(s, "FitQuest — aplikacja webowo-mobilna", 0.7, 3.42, 5.9, 0.35, 15, ACCENT, True)
+add_text(s, "Dziennik treningu, kontrola żywienia i rozwój postaci połączone w spójną pętlę: realny wysiłek → postęp → nagroda.", 0.7, 3.86, 5.5, 0.85, 11.5, MUTED, line=1.3)
+add_line(s, 0.7, 4.95, 5.95, 4.95, BORDER, 0.75)
+add_text(s, "AUTOR", 0.7, 5.12, 1.2, 0.22, 9, MUTED, True)
+add_text(s, "Mateusz Kozieł", 0.7, 5.36, 2.7, 0.3, 13, TEXT, True, FONT_SEMI)
+add_text(s, "PROMOTOR", 3.55, 5.12, 1.4, 0.22, 9, MUTED, True)
+add_text(s, "magister inżynier\nŁukasz Hamera", 3.55, 5.36, 2.6, 0.62, 11.5, TEXT, True, FONT_SEMI, line=1.05)
 
 # screenshot card
 add_rect(s, 6.85, 0.85, 5.95, 4.55, SURFACE, BORDER, 0.04)
 img = os.path.join(BASE, "praca_inzynierska", "assets", "dashboard_dark_desktop.png")
 s.shapes.add_picture(img, Inches(7.02), Inches(1.02), width=Inches(5.6), height=Inches(3.92))
-add_text(s, "Pulpit aplikacji — ciemny motyw grafitowy", 7.02, 5.02, 5.6, 0.24, 9, MUTED)
+add_text(s, "Pulpit aplikacji — ciemny motyw grafitowy", 7.02, 5.02, 5.6, 0.22, 9, MUTED)
 add_text(s, "Arena 2.0  •  plan tygodnia  •  dieta  •  gildie", 7.02, 5.55, 5.6, 0.3, 11, ACCENT, True, FONT_SEMI)
 
 add_line(s, 0.7, 6.55, 12.6, 6.55, BORDER, 0.75)
-add_text(s, "Web + Android", 0.7, 6.72, 2.2, 0.25, 10, MUTED, True)
-add_text(s, "Jeden kod źródłowy, jeden backend, jeden model danych.", 2.15, 6.72, 6.0, 0.25, 10, TEXT)
+add_text(s, "Aplikacja webowo-mobilna", 0.7, 6.72, 3.0, 0.25, 10, MUTED, True)
+add_text(s, "React  •  TypeScript  •  Supabase  •  PWA  •  Capacitor", 3.5, 6.72, 8.0, 0.25, 10, TEXT)
 
 # ---------------------------------------------------------------- SLIDE 2
 s = prs.slides.add_slide(BLANK)
@@ -458,7 +457,7 @@ add_text(s, "FitQuest  •  trening  •  dieta  •  gra  •  społeczność",
 add_text(s, "Dziękuję  /  Questions?", 10.0, 6.12, 2.5, 0.3, 12, ACCENT, True, FONT_SEMI, align=PP_ALIGN.RIGHT)
 
 notes = [
-    "Przedstawiam FitQuest — aplikację webowo-mobilną, która łączy trening siłowy, kontrolę żywienia i grywalizację RPG. Najważniejsze przesłanie: to spójny system, w którym realny wysiłek przekłada się na postęp w aplikacji.",
+    "Przedstawiam pracę inżynierską pt. Projekt systemu wspomagającego trening siłowy z wykorzystaniem mechanizmów grywalizacji. Autorem jest Mateusz Kozieł, promotorem magister inżynier Łukasz Hamera. Aplikacja FitQuest łączy trening siłowy, kontrolę żywienia i grywalizację RPG w jeden spójny system.",
     "Problemem nie jest brak wiedzy o treningu, lecz regularność i rozproszenie narzędzi. Celem projektu było połączenie treningu, diety i motywacji w jedną pętlę oraz zapewnienie wersji webowej, mobilnej i bezpiecznego backendu.",
     "Aplikacja opiera się na trzech filarach: treningu, diecie i grze. Wszystkie korzystają z jednego modelu danych i jednego backendu, dzięki czemu postęp z treningu zasila rozwój postaci, a dieta jest powiązana z celami użytkownika.",
     "Architektura jest warstwowa: React SPA/PWA, Zustand, klient Supabase i PostgreSQL. Klient jest lekki, a operacje wymagające autorytetu — arena, nagrody, ekonomia, gildie — przechodzą przez RPC. Pamięć lokalna obsługuje sesję i kolejkę offline.",
