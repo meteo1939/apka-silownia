@@ -1,7 +1,7 @@
 export const LEGAL_VERSION = '1.0';
 export const LEGAL_UPDATED = '10 grudnia 2026';
-export const LEGAL_CONTROLLER = import.meta.env.VITE_LEGAL_CONTROLLER || '[Imię i nazwisko administratora]';
-export const LEGAL_EMAIL = import.meta.env.VITE_LEGAL_EMAIL || '[adres e-mail administratora]';
+export const LEGAL_CONTROLLER = import.meta.env.VITE_LEGAL_CONTROLLER?.trim() || 'Mateusz Kozieł';
+export const LEGAL_EMAIL = import.meta.env.VITE_LEGAL_EMAIL?.trim() || 'matekkoz@gmail.com';
 
 export const COOKIE_CONSENT_KEY = 'fitquest_cookie_consent_v1';
 export const COOKIE_SETTINGS_EVENT = 'fitquest:cookie-settings';

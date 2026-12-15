@@ -72,7 +72,7 @@ Projekt składa się z dwóch powiązanych części:
   - Integracja z bazą **Supabase Auth & Database**.
   - Zabezpieczenie przed przypadkowym wylogowaniem (modal z pytaniem *"Czy na pewno chcesz się wylogować?"*).
   - Reset hasła przez e-mail (`/reset-password`) oraz samodzielne usunięcie konta z poziomu ustawień (funkcja RPC `delete_own_account`).
-  - **Dokumenty prawne**: polityka prywatności, polityka cookies i regulamin pod `/privacy`, `/cookies`, `/terms`, z bannerem zgody i linkami w ustawieniach oraz na ekranie logowania. Przed publikacją uzupełnij dane administratora w `src/lib/legal.ts`.
+  - **Dokumenty prawne**: polityka prywatności, polityka cookies i regulamin pod `/privacy`, `/cookies`, `/terms`, z bannerem zgody i linkami w ustawieniach oraz na ekranie logowania. Dane administratora są zdefiniowane w `src/lib/legal.ts` (opcjonalnie nadpisywane przez `VITE_LEGAL_CONTROLLER` i `VITE_LEGAL_EMAIL`).
   - **Brandowany mail resetu hasła**: responsywny szablon HTML w `supabase/email-templates/reset-password.html` z linkiem jednorazowym i instrukcją bezpieczeństwa.
   - Polityki RLS ograniczające odczyt profilu i danych treningowych do właściciela.
 - **📲 PWA i offline**:

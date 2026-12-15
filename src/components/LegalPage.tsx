@@ -29,8 +29,7 @@ const PrivacyContent = () => (
     <div className="legal-callout">
       <ShieldCheck size={16} />
       <span>
-        Administrator danych: {LEGAL_CONTROLLER}, kontakt: {LEGAL_EMAIL}. Przed publikacją aplikacji
-        uzupełnij te dane.
+        Administrator danych: {LEGAL_CONTROLLER}, kontakt: {LEGAL_EMAIL}.
       </span>
     </div>
 
